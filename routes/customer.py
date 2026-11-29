@@ -608,6 +608,60 @@ def ensure_customer_schema(db):
     # parent-category choice.
     _backfill_unlinked_service_categories(db)
 
+    # Worker service preferences are an explicit worker-to-subcategory mapping.
+    # Backfill legacy workers once, preserving their existing category coverage.
+    preferences_table_existed = table_exists(db, "worker_service_preferences")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS worker_service_preferences (
+            worker_id INTEGER NOT NULL,
+            service_id INTEGER NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (worker_id, service_id)
+        )
+    """)
+    db.execute("""
+        CREATE INDEX IF NOT EXISTS idx_worker_service_preferences_service
+        ON worker_service_preferences (service_id, worker_id)
+    """)
+    if not preferences_table_existed and table_exists(db, "workers") and table_exists(db, "services"):
+        worker_columns = set(table_columns(db, "workers"))
+        service_columns = set(table_columns(db, "services"))
+        service_category_column = first_existing(
+            service_columns, "category", "service_category", "type"
+        )
+        service_active_column = first_existing(
+            service_columns, "active", "is_active", "status"
+        )
+        if "id" in worker_columns and "skills" in worker_columns and service_category_column:
+            service_where = ""
+            if service_active_column:
+                service_where = (
+                    f" AND LOWER(COALESCE(CAST(\"{service_active_column}\" AS TEXT), '1')) "
+                    "NOT IN ('0', 'false', 'inactive', 'disabled')"
+                )
+            legacy_workers = db.execute(
+                "SELECT id, skills FROM workers WHERE TRIM(COALESCE(skills, '')) <> ''"
+            ).fetchall()
+            for legacy_worker in legacy_workers:
+                legacy_categories = {
+                    value.strip().casefold()
+                    for value in str(legacy_worker["skills"] or "").split(",")
+                    if value.strip()
+                }
+                for legacy_category in legacy_categories:
+                    legacy_services = db.execute(
+                        f"SELECT id FROM services WHERE LOWER(TRIM(COALESCE(\"{service_category_column}\", ''))) = ?"
+                        + service_where,
+                        (legacy_category,),
+                    ).fetchall()
+                    db.executemany(
+                        "INSERT OR IGNORE INTO worker_service_preferences(worker_id, service_id) VALUES (?, ?)",
+                        [
+                            (legacy_worker["id"], service_row["id"])
+                            for service_row in legacy_services
+                        ],
+                    )
+
     # Do not add shadow columns if an existing worker field already
     # provides the same information.
     if table_exists(db, "workers"):
@@ -1100,6 +1154,26 @@ def _worker_matches_category(worker, columns, category_name):
     return target in normalized
 
 
+def _worker_matches_service(conn, worker_db_id, service_id):
+    """Require an explicit worker preference for the booked subcategory."""
+    if not service_id:
+        return True
+    if not table_exists(conn, "worker_service_preferences"):
+        return False
+    try:
+        return conn.execute(
+            """
+            SELECT 1
+            FROM worker_service_preferences
+            WHERE worker_id=? AND service_id=?
+            LIMIT 1
+            """,
+            (int(worker_db_id), int(service_id)),
+        ).fetchone() is not None
+    except (TypeError, ValueError, sqlite3.Error):
+        return False
+
+
 def _worker_matches_mode(worker, columns, mode):
     col = first_existing(
         columns,
@@ -1202,7 +1276,7 @@ def _worker_is_active(worker, columns, allow_offline=False):
 def find_nearest_worker(
     conn, category, latitude, longitude, excluded_workers=None,
     exclude_booking_id=None, mode="normal", preferred_date=None,
-    preferred_time=None,
+    preferred_time=None, service_id=None,
 ):
     """Pick nearest eligible worker: Normal 5 km then up to 15 km; Full-day 10 km then up to 30 km."""
     if not table_exists(conn, "workers") or latitude is None or longitude is None:
@@ -1249,6 +1323,8 @@ def find_nearest_worker(
             continue
         if not _worker_matches_category(worker, columns, category):
             continue
+        if not _worker_matches_service(conn, worker_db_id, service_id):
+            continue
         if not _worker_matches_mode(worker, columns, mode):
             continue
 
@@ -1294,6 +1370,7 @@ def find_nearest_worker(
 def count_eligible_workers(
     conn, category, latitude, longitude, mode="normal",
     preferred_date=None, preferred_time=None, exclude_booking_id=None,
+    service_id=None,
 ):
     """Count workers who could receive this booking under the same eligibility rules."""
     if not table_exists(conn, "workers") or latitude is None or longitude is None:
@@ -1321,6 +1398,8 @@ def count_eligible_workers(
         if not _worker_is_active(worker, columns, allow_offline=full_day):
             continue
         if not _worker_matches_category(worker, columns, category):
+            continue
+        if not _worker_matches_service(conn, worker_db_id, service_id):
             continue
         if not _worker_matches_mode(worker, columns, mode):
             continue
