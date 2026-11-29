@@ -176,3 +176,22 @@ def test_worker_partner_footer_uses_site_palette_and_reaches_page_bottom():
     assert "rgba(37,99,235,.26)" in footer
     assert "rgba(15,23,42,.99)" in footer
     assert "padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px));" in footer
+
+def test_public_reviews_can_be_filtered_to_a_subcategory(tmp_path, monkeypatch):
+    client, database_path = _review_client(tmp_path, monkeypatch)
+    conn = sqlite3.connect(database_path)
+    conn.execute(
+        "INSERT INTO reviews(booking_id,customer_id,worker_id,rating,review) "
+        "VALUES(11,1,7,5,'AC service review')"
+    )
+    conn.commit()
+    conn.close()
+
+    response = client.get("/customer/reviews?service_id=3")
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert "AC service review" in body
+    assert "AC Repair Reviews" in body
+    assert "View all customer reviews" in body
+
+    assert client.get("/customer/reviews?service_id=999").status_code == 404
