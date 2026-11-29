@@ -40,6 +40,7 @@ from utils.sivdhi_finance import (
 from routes.decorators import worker_required
 from utils.assignment_monitor import ensure_assignment_monitor_schema, reassign_booking
 from routes.customer import (
+    ensure_customer_schema,
     find_nearest_worker,
     get_booking_attempted_worker_ids,
     record_worker_attempt,
@@ -633,9 +634,12 @@ def worker_home():
                 WHERE id = ?
                 LIMIT 1
             )
+            OR CAST(worker_id AS TEXT) = ?
         )
     """
-    booking_params = (worker_db_id, worker_db_id, worker_db_id)
+    # Booking rows have historically stored either the internal worker DB ID
+    # or the public Worker ID. Match both representations without double-counting.
+    booking_params = (worker_db_id, worker_db_id, worker_db_id, worker_id)
 
     try:
         try:
@@ -694,6 +698,7 @@ def worker_home():
                         WHERE id = ?
                         LIMIT 1
                     )
+                    OR CAST(b.worker_id AS TEXT) = ?
                 )
                 ORDER BY b.id DESC
                 LIMIT 5
@@ -2179,14 +2184,14 @@ def edit_profile():
             ""
         ).strip()
 
-        selected_skills = [
-            str(value).strip()
-            for value in request.form.getlist("skills")
-            if str(value).strip()
-        ]
-        if not selected_skills:
-            fallback_skill = request.form.get("skills", "").strip()
-            selected_skills = [fallback_skill] if fallback_skill else []
+        selected_skill = str(request.form.get("skill_category", "")).strip()
+        raw_subcategory_ids = request.form.getlist("subcategories")
+        if any(not str(value).strip().isdigit() for value in raw_subcategory_ids):
+            selected_subcategory_ids = []
+        else:
+            selected_subcategory_ids = sorted({
+                int(value) for value in raw_subcategory_ids if str(value).strip()
+            })
 
         # Worker can select only categories currently managed/enabled by Admin.
         work_type = (
@@ -2419,6 +2424,7 @@ def edit_profile():
         conn = get_db()
 
         try:
+            ensure_customer_schema(conn)
             worker_columns = {
                 row[1] for row in conn.execute("PRAGMA table_info(workers)").fetchall()
             }
@@ -2426,18 +2432,27 @@ def edit_profile():
                 conn.execute("ALTER TABLE workers ADD COLUMN work_type TEXT DEFAULT 'both'")
                 worker_columns.add("work_type")
 
-            valid_rows = conn.execute("""
+            valid_category = conn.execute("""
                 SELECT name FROM service_categories
-                WHERE COALESCE(is_active, 1)=1
+                WHERE LOWER(TRIM(name))=LOWER(TRIM(?))
+                  AND COALESCE(is_active, 1)=1
                   AND (COALESCE(normal_enabled, 1)=1 OR COALESCE(full_day_enabled, 0)=1)
-            """).fetchall()
-            allowed_categories = {str(row["name"]).strip().casefold(): str(row["name"]).strip()
-                                  for row in valid_rows if str(row["name"] or "").strip()}
-            invalid_skills = [item for item in selected_skills if item.casefold() not in allowed_categories]
-            if not selected_skills or invalid_skills:
-                flash("Select at least one category that is currently enabled by Sivdhi Admin.", "danger")
+                LIMIT 1
+            """, (selected_skill,)).fetchone()
+            if not valid_category or not selected_subcategory_ids:
+                flash("Choose one active Skill and at least one Subcategory.", "danger")
                 return redirect("/worker/edit-profile")
-            skills = ", ".join(dict.fromkeys(allowed_categories[item.casefold()] for item in selected_skills))
+
+            valid_subcategory_rows = conn.execute("""
+                SELECT id FROM services
+                WHERE LOWER(TRIM(COALESCE(category, '')))=LOWER(TRIM(?))
+                  AND COALESCE(active, 1)=1
+            """, (valid_category["name"],)).fetchall()
+            valid_subcategory_ids = {int(row["id"]) for row in valid_subcategory_rows}
+            if not set(selected_subcategory_ids).issubset(valid_subcategory_ids):
+                flash("Choose Subcategories that belong to your selected Skill.", "danger")
+                return redirect("/worker/edit-profile")
+            skills = str(valid_category["name"]).strip()
 
             conn.execute(
                 """
@@ -2472,6 +2487,15 @@ def edit_profile():
                     work_type,
                     session["user_id"]
                 )
+            )
+
+            conn.execute(
+                "DELETE FROM worker_service_preferences WHERE worker_id=?",
+                (worker["id"],),
+            )
+            conn.executemany(
+                "INSERT INTO worker_service_preferences(worker_id, service_id) VALUES (?, ?)",
+                [(worker["id"], service_id) for service_id in selected_subcategory_ids],
             )
 
             conn.commit()
@@ -2510,6 +2534,7 @@ def edit_profile():
 
     conn = get_db()
     try:
+        ensure_customer_schema(conn)
         skill_categories = conn.execute("""
             SELECT id, name, normal_enabled, full_day_enabled
             FROM service_categories
@@ -2517,15 +2542,34 @@ def edit_profile():
               AND (COALESCE(normal_enabled, 1)=1 OR COALESCE(full_day_enabled, 0)=1)
             ORDER BY name COLLATE NOCASE ASC
         """).fetchall()
-    except Exception:
+        skill_subcategories = conn.execute("""
+            SELECT id, name, category
+            FROM services
+            WHERE COALESCE(active, 1)=1
+              AND TRIM(COALESCE(category, '')) <> ''
+            ORDER BY category COLLATE NOCASE, name COLLATE NOCASE
+        """).fetchall()
+        selected_subcategory_ids = {
+            int(row["service_id"])
+            for row in conn.execute(
+                "SELECT service_id FROM worker_service_preferences WHERE worker_id=?",
+                (worker["id"],),
+            ).fetchall()
+        }
+    except Exception as error:
+        current_app.logger.exception("Could not load Worker subcategory preferences")
         skill_categories = []
+        skill_subcategories = []
+        selected_subcategory_ids = set()
     finally:
         conn.close()
 
     return render_template(
         "worker/edit_profile.html",
         worker=worker,
-        skill_categories=skill_categories
+        skill_categories=skill_categories,
+        skill_subcategories=skill_subcategories,
+        selected_subcategory_ids=selected_subcategory_ids,
     )
 
 

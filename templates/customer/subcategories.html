@@ -974,6 +974,7 @@
                 {% if subcategories %}
                 <div class="subcategory-grid">
                     {% for item in subcategories %}
+                    <div class="subcategory-item" style="min-width:0;">
                     <a class="subcategory-card"
                         href="{{ url_for('customer.service', service_id=item['id'], mode=booking_mode|default('normal')) }}">
                         {% if item.get('image_path') %}
@@ -1019,6 +1020,16 @@
                         </span>
                         </span>
                     </a>
+                    <a href="{{ url_for('customer.reviews', service_id=item['id']) }}"
+                       aria-label="Read reviews for {{ item['display_name']|default(item['name']|default('this service')) }}"
+                       style="display:block;margin:7px 2px 12px;text-align:center;color:#a78bfa;font-size:11px;font-weight:700;text-decoration:none;">
+                        {% if item.get('review_count', 0)|int > 0 %}
+                            ★ {{ '%.1f'|format(item.get('review_average', 0)|float) }} · {{ item['review_count'] }} review(s)
+                        {% else %}
+                            Be the first to review
+                        {% endif %}
+                    </a>
+                    </div>
                     {% endfor %}
                 </div>
                 {% else %}

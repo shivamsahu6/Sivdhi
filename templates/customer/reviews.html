@@ -34,11 +34,12 @@
 <body>
 {% set sivdhi_template_has_flash = False %}
 {% include '_shared_alerts.html' %}
-<header class="topbar"><a class="back" href="{{ url_for('customer.home') }}" aria-label="Back to Sivdhi Home">‹</a><div><h1>Customer Reviews</h1><p>Experiences shared after completed Sivdhi bookings</p></div></header>
+<header class="topbar"><a class="back" href="{{ url_for('customer.home') }}" aria-label="Back to Sivdhi Home">‹</a><div><h1>{% if selected_service %}{{ selected_service['name'] }} Reviews{% else %}Customer Reviews{% endif %}</h1><p>Experiences shared after completed Sivdhi bookings</p></div></header>
 <main class="page">
     <section class="summary">
-        <h2>What customers say about Sivdhi</h2>
+        <h2>{% if selected_service %}What customers say about {{ selected_service['name'] }}{% else %}What customers say about Sivdhi{% endif %}</h2>
         <p>These reviews are submitted after bookings are marked completed. Customer names, phone numbers, addresses and booking references are not displayed.</p>
+        {% if selected_service %}<p><a href="{{ url_for('customer.reviews') }}" style="color:#c4b5fd;font-weight:700;">← View all customer reviews</a></p>{% endif %}
         <div class="stats"><div class="average">{{ '%.1f'|format(average_rating|default(0)) }}</div><div><div class="gold" aria-label="{{ average_rating }} out of 5 stars">★★★★★</div><div class="count">{{ total_reviews }} customer review(s)</div></div></div>
     </section>
     {% if reviews %}

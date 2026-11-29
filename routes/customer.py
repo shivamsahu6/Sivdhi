@@ -13,6 +13,7 @@ import math
 import os
 import re
 import secrets
+import sqlite3
 from datetime import datetime, date, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from functools import wraps
@@ -608,6 +609,60 @@ def ensure_customer_schema(db):
     # parent-category choice.
     _backfill_unlinked_service_categories(db)
 
+    # Worker service preferences are an explicit worker-to-subcategory mapping.
+    # Backfill legacy workers once, preserving their existing category coverage.
+    preferences_table_existed = table_exists(db, "worker_service_preferences")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS worker_service_preferences (
+            worker_id INTEGER NOT NULL,
+            service_id INTEGER NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (worker_id, service_id)
+        )
+    """)
+    db.execute("""
+        CREATE INDEX IF NOT EXISTS idx_worker_service_preferences_service
+        ON worker_service_preferences (service_id, worker_id)
+    """)
+    if not preferences_table_existed and table_exists(db, "workers") and table_exists(db, "services"):
+        worker_columns = set(table_columns(db, "workers"))
+        service_columns = set(table_columns(db, "services"))
+        service_category_column = first_existing(
+            service_columns, "category", "service_category", "type"
+        )
+        service_active_column = first_existing(
+            service_columns, "active", "is_active", "status"
+        )
+        if "id" in worker_columns and "skills" in worker_columns and service_category_column:
+            service_where = ""
+            if service_active_column:
+                service_where = (
+                    f" AND LOWER(COALESCE(CAST(\"{service_active_column}\" AS TEXT), '1')) "
+                    "NOT IN ('0', 'false', 'inactive', 'disabled')"
+                )
+            legacy_workers = db.execute(
+                "SELECT id, skills FROM workers WHERE TRIM(COALESCE(skills, '')) <> ''"
+            ).fetchall()
+            for legacy_worker in legacy_workers:
+                legacy_categories = {
+                    value.strip().casefold()
+                    for value in str(legacy_worker["skills"] or "").split(",")
+                    if value.strip()
+                }
+                for legacy_category in legacy_categories:
+                    legacy_services = db.execute(
+                        f"SELECT id FROM services WHERE LOWER(TRIM(COALESCE(\"{service_category_column}\", ''))) = ?"
+                        + service_where,
+                        (legacy_category,),
+                    ).fetchall()
+                    db.executemany(
+                        "INSERT OR IGNORE INTO worker_service_preferences(worker_id, service_id) VALUES (?, ?)",
+                        [
+                            (legacy_worker["id"], service_row["id"])
+                            for service_row in legacy_services
+                        ],
+                    )
+
     # Do not add shadow columns if an existing worker field already
     # provides the same information.
     if table_exists(db, "workers"):
@@ -1100,6 +1155,26 @@ def _worker_matches_category(worker, columns, category_name):
     return target in normalized
 
 
+def _worker_matches_service(conn, worker_db_id, service_id):
+    """Require an explicit worker preference for the booked subcategory."""
+    if not service_id:
+        return True
+    if not table_exists(conn, "worker_service_preferences"):
+        return False
+    try:
+        return conn.execute(
+            """
+            SELECT 1
+            FROM worker_service_preferences
+            WHERE worker_id=? AND service_id=?
+            LIMIT 1
+            """,
+            (int(worker_db_id), int(service_id)),
+        ).fetchone() is not None
+    except (TypeError, ValueError, sqlite3.Error):
+        return False
+
+
 def _worker_matches_mode(worker, columns, mode):
     col = first_existing(
         columns,
@@ -1199,10 +1274,70 @@ def _worker_is_active(worker, columns, allow_offline=False):
     return True
 
 
+def _resolve_booking_service_id(conn, service_id, category, booking_db_id=None):
+    """Resolve the Admin catalogue subcategory for legacy bookings when possible."""
+    try:
+        resolved = int(service_id) if service_id else 0
+    except (TypeError, ValueError):
+        resolved = 0
+    if resolved > 0:
+        return resolved
+    if not booking_db_id or not table_exists(conn, "bookings") or not table_exists(conn, "services"):
+        return None
+    booking_columns = set(table_columns(conn, "bookings"))
+    service_name_column = first_existing(
+        set(table_columns(conn, "services")), "name", "service_name", "title"
+    )
+    service_category_column = first_existing(
+        set(table_columns(conn, "services")), "category", "service_category", "type"
+    )
+    if not service_name_column or not service_category_column:
+        return None
+    selected_columns = [
+        column for column in ("service_id", "service")
+        if column in booking_columns
+    ]
+    if not selected_columns:
+        return None
+    row = conn.execute(
+        f"SELECT {', '.join(selected_columns)} FROM bookings WHERE id=? LIMIT 1",
+        (booking_db_id,),
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        saved_service_id = int(row["service_id"]) if "service_id" in row.keys() and row["service_id"] else 0
+    except (TypeError, ValueError):
+        saved_service_id = 0
+    if saved_service_id > 0:
+        return saved_service_id
+    service_name = str(row["service"] or "").strip() if "service" in row.keys() else ""
+    if not service_name:
+        return None
+    service_active_column = first_existing(
+        set(table_columns(conn, "services")), "active", "is_active", "status"
+    )
+    where = (
+        f"LOWER(TRIM(COALESCE(\"{service_name_column}\", '')))=LOWER(TRIM(?)) "
+        f"AND LOWER(TRIM(COALESCE(\"{service_category_column}\", '')))=LOWER(TRIM(?))"
+    )
+    params = [service_name, str(category or "")]
+    if service_active_column:
+        where += (
+            f" AND LOWER(COALESCE(CAST(\"{service_active_column}\" AS TEXT), '1')) "
+            "NOT IN ('0', 'false', 'inactive', 'disabled')"
+        )
+    match = conn.execute(
+        f"SELECT id FROM services WHERE {where} ORDER BY id DESC LIMIT 1",
+        params,
+    ).fetchone()
+    return int(match["id"]) if match else None
+
+
 def find_nearest_worker(
     conn, category, latitude, longitude, excluded_workers=None,
     exclude_booking_id=None, mode="normal", preferred_date=None,
-    preferred_time=None,
+    preferred_time=None, service_id=None,
 ):
     """Pick nearest eligible worker: Normal 5 km then up to 15 km; Full-day 10 km then up to 30 km."""
     if not table_exists(conn, "workers") or latitude is None or longitude is None:
@@ -1228,6 +1363,12 @@ def find_nearest_worker(
     if not lat_col or not lon_col:
         return None
 
+    service_id = _resolve_booking_service_id(
+        conn, service_id, category, exclude_booking_id
+    )
+    if normalise_booking_mode(mode) != "full-day" and not service_id:
+        return None
+
     excluded = {str(value) for value in (excluded_workers or set())}
     name_col = first_existing(columns, "fullname", "name")
     radius_col = first_existing(columns, "service_radius_km", "service_radius", "travel_range_km", "radius_km", "travel_radius")
@@ -1248,6 +1389,8 @@ def find_nearest_worker(
         ):
             continue
         if not _worker_matches_category(worker, columns, category):
+            continue
+        if normalise_booking_mode(mode) != "full-day" and not _worker_matches_service(conn, worker_db_id, service_id):
             continue
         if not _worker_matches_mode(worker, columns, mode):
             continue
@@ -1294,6 +1437,7 @@ def find_nearest_worker(
 def count_eligible_workers(
     conn, category, latitude, longitude, mode="normal",
     preferred_date=None, preferred_time=None, exclude_booking_id=None,
+    service_id=None,
 ):
     """Count workers who could receive this booking under the same eligibility rules."""
     if not table_exists(conn, "workers") or latitude is None or longitude is None:
@@ -1314,13 +1458,21 @@ def count_eligible_workers(
     except Exception:
         return 0
 
-    count = 0
+    service_id = _resolve_booking_service_id(
+        conn, service_id, category, exclude_booking_id
+    )
     full_day = normalise_booking_mode(mode) == "full-day"
+    if not full_day and not service_id:
+        return 0
+
+    count = 0
     for worker in rows:
         worker_db_id = worker["id"]
         if not _worker_is_active(worker, columns, allow_offline=full_day):
             continue
         if not _worker_matches_category(worker, columns, category):
+            continue
+        if not full_day and not _worker_matches_service(conn, worker_db_id, service_id):
             continue
         if not _worker_matches_mode(worker, columns, mode):
             continue
@@ -2839,6 +2991,34 @@ def category(category_id):
         if not subcategories:
             flash("No priced subcategories are listed in this category yet.", "warning")
             return redirect(url_for("customer.home", mode=mode))
+
+        review_counts = {}
+        if table_exists(db, "reviews") and table_exists(db, "bookings"):
+            review_rows = db.execute("""
+                SELECT b.service_id, COUNT(*) AS review_count,
+                       ROUND(AVG(r.rating), 1) AS average_rating
+                FROM reviews r
+                JOIN bookings b ON b.id=r.booking_id
+                WHERE LOWER(COALESCE(NULLIF(b.booking_status, ''), NULLIF(b.status, ''), 'pending'))
+                      IN ('completed', 'complete')
+                  AND r.rating BETWEEN 1 AND 5
+                  AND b.service_id IS NOT NULL
+                GROUP BY b.service_id
+            """).fetchall()
+            review_counts = {
+                int(row["service_id"]): {
+                    "count": int(row["review_count"] or 0),
+                    "average": float(row["average_rating"] or 0),
+                }
+                for row in review_rows
+            }
+        for item in subcategories:
+            item["review_count"] = review_counts.get(
+                int(item.get("id") or 0), {}
+            ).get("count", 0)
+            item["review_average"] = review_counts.get(
+                int(item.get("id") or 0), {}
+            ).get("average", 0)
 
         return render_template(
             "customer/subcategories.html",
@@ -5033,6 +5213,20 @@ def reviews():
     db = get_db()
     try:
         ensure_customer_schema(db)
+        service_id = safe_int(request.args.get("service_id"), 0)
+        selected_service = None
+        params = []
+        service_filter = ""
+        if service_id:
+            selected_service = db.execute(
+                "SELECT id, name FROM services WHERE id=? LIMIT 1",
+                (service_id,),
+            ).fetchone()
+            if not selected_service:
+                abort(404)
+            service_filter = " AND b.service_id=?"
+            params.append(service_id)
+
         rows = db.execute(
             """
             SELECT r.rating, COALESCE(r.review, '') AS review, r.created_at,
@@ -5043,8 +5237,10 @@ def reviews():
             WHERE LOWER(COALESCE(NULLIF(b.booking_status, ''), NULLIF(b.status, ''), 'pending'))
                   IN ('completed', 'complete')
               AND r.rating BETWEEN 1 AND 5
+            """ + service_filter + """
             ORDER BY datetime(r.created_at) DESC, r.id DESC
-            """
+            """,
+            params,
         ).fetchall()
         review_list = [dict(row) for row in rows]
         count = len(review_list)
@@ -5054,6 +5250,7 @@ def reviews():
             reviews=review_list,
             total_reviews=count,
             average_rating=average,
+            selected_service=selected_service,
         )
     finally:
         db.close()

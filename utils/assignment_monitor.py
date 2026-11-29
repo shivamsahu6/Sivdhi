@@ -784,6 +784,7 @@ def reassign_booking(
         ),
         excluded,
         exclude_booking_id=booking_db_id,
+        service_id=(booking["service_id"] if "service_id" in booking.keys() else None),
     )
 
     now = _now_ist().isoformat(timespec="seconds")
@@ -1020,6 +1021,7 @@ def _response_window_seconds(conn, booking) -> int:
             preferred_date=(booking["preferred_date"] if "preferred_date" in booking.keys() else None) or (booking["booking_date"] if "booking_date" in booking.keys() else None),
             preferred_time=(booking["preferred_time"] if "preferred_time" in booking.keys() else None) or (booking["booking_time"] if "booking_time" in booking.keys() else None),
             exclude_booking_id=booking["id"],
+            service_id=(booking["service_id"] if "service_id" in booking.keys() else None),
         )
         seconds = response_seconds_for_count(count)
         conn.execute(
@@ -1138,6 +1140,7 @@ def _discover_live_worker_offers(conn, booking, now: datetime) -> int:
             excluded, exclude_booking_id=booking_id, mode=mode,
             preferred_date=(booking["preferred_date"] if "preferred_date" in booking.keys() else None) or (booking["booking_date"] if "booking_date" in booking.keys() else None),
             preferred_time=(booking["preferred_time"] if "preferred_time" in booking.keys() else None) or (booking["booking_time"] if "booking_time" in booking.keys() else None),
+            service_id=(booking["service_id"] if "service_id" in booking.keys() else None),
         )
         if not candidate:
             break

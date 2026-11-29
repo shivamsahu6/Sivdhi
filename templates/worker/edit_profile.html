@@ -9,6 +9,7 @@
     <title>Edit Profile</title>
 
 <style>
+ .subcategory-option[hidden] { display: none !important; }
 * {
     margin: 0;
     padding: 0;
@@ -393,41 +394,38 @@ select.input {
     <textarea class="input" name="address" placeholder="Enter your complete address"
               required>{{ worker["address"] or "" }}</textarea>
 
-    <!-- Compact multi-select Skills dropdown -->
-    <label for="skillsPickerButton">Skills</label>
-
-    <div class="skills-picker" id="skillsPicker">
-        <button type="button" class="skills-trigger" id="skillsPickerButton"
-                aria-expanded="false" aria-controls="skillsPickerPanel">
-            <span class="skills-summary" id="skillsSummary">Select skills</span>
-            <span class="skills-chevron" aria-hidden="true">▾</span>
-        </button>
-
-        <div class="skills-panel" id="skillsPickerPanel"
-             role="group" aria-label="Choose skills">
-            {% for category in skill_categories %}
-            <label class="skill-option">
-                <input type="checkbox" value="{{ category['name'] }}">
-                <span>{{ category['name'] }}</span>
-            </label>
-            {% endfor %}
-        </div>
-    </div>
-
-    <select class="input" id="skills" name="skills" multiple
-            aria-hidden="true" tabindex="-1"
-            data-saved="{{ worker['skills'] or '' }}">
-        {% set saved_skill_names = (worker['skills'] or '').split(',')|map('trim')|list %}
+    {% set saved_skill_names = (worker['skills'] or '').split(',')|map('trim')|list %}
+    {% set current_skill = saved_skill_names[0] if saved_skill_names else '' %}
+    <label for="skill_category">Skill</label>
+    <select class="input" id="skill_category" name="skill_category" required>
+        <option value="">Select one main Skill</option>
         {% for category in skill_categories %}
         <option value="{{ category['name'] }}"
-                {% if category['name'] in saved_skill_names %}selected{% endif %}>
+                {% if category['name']|lower == current_skill|lower %}selected{% endif %}>
             {{ category['name'] }}
         </option>
         {% endfor %}
     </select>
 
-    <small style="display:block;color:#64748b;margin:-8px 0 15px;">
-        Select one or more skills. You can change your selection anytime.
+    <label style="display:block;margin:12px 0 8px;" id="subcategoryLabel">Subcategories</label>
+    <div id="subcategoryOptions"
+         style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:0 0 14px;">
+        {% for item in skill_subcategories %}
+        <label class="skill-option subcategory-option"
+               data-category="{{ item['category'] }}"
+               {% if item['category']|lower != current_skill|lower %}hidden{% endif %}
+               style="display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid #dbe3ef;border-radius:10px;">
+            <input type="checkbox" name="subcategories" value="{{ item['id'] }}"
+                   {% if item['id'] in selected_subcategory_ids %}checked{% endif %}>
+            <span>{{ item['name'] }}</span>
+        </label>
+        {% endfor %}
+        {% if not skill_subcategories %}
+        <small style="color:#64748b;">No active Subcategories are available yet.</small>
+        {% endif %}
+    </div>
+    <small style="display:block;color:#64748b;margin:-5px 0 15px;">
+        Choose one Skill, then select every Subcategory you are trained to handle.
     </small>
 
     <label for="work_type">Work type</label>
@@ -448,7 +446,7 @@ select.input {
     </select>
 
     <small style="display:block;color:#64748b;margin:-8px 0 15px;">
-        Sivdhi will match bookings only for this work type and your selected categories.
+        Sivdhi will match bookings only for this work type, Skill and selected Subcategories.
     </small>
 
     <label for="experience">Experience <span>(Optional)</span></label>
@@ -696,58 +694,26 @@ function showLocation(latitude, longitude) {
     `;
 }
 
-/* Compact multi-skill dropdown */
-const skillsSelect = document.getElementById("skills");
-const skillsPicker = document.getElementById("skillsPicker");
-const skillsPickerButton = document.getElementById("skillsPickerButton");
-const skillsPickerPanel = document.getElementById("skillsPickerPanel");
-const skillsSummary = document.getElementById("skillsSummary");
+/* A Worker selects one main Skill and multiple Subcategories. */
+const skillCategorySelect = document.getElementById("skill_category");
+const subcategoryOptions = Array.from(
+    document.querySelectorAll(".subcategory-option")
+);
 
-function syncSkillsPicker() {
-    const selectedValues = Array.from(skillsSelect.selectedOptions)
-        .map(option => option.value);
-
-    skillsPickerPanel.querySelectorAll('input[type="checkbox"]').forEach(function(checkbox) {
-        checkbox.checked = selectedValues.includes(checkbox.value);
+function syncSubcategories() {
+    const selectedCategory = (skillCategorySelect.value || "").trim().toLowerCase();
+    subcategoryOptions.forEach(function(option) {
+        const belongsToSkill = (option.dataset.category || "").trim().toLowerCase() === selectedCategory;
+        option.hidden = !belongsToSkill;
+        if (!belongsToSkill) {
+            const checkbox = option.querySelector('input[type="checkbox"]');
+            if (checkbox) checkbox.checked = false;
+        }
     });
-
-    if (selectedValues.length === 0) {
-        skillsSummary.textContent = "Select skills";
-        skillsSummary.title = "Select skills";
-    } else {
-        skillsSummary.textContent = selectedValues.length +
-            (selectedValues.length === 1 ? " skill selected" : " skills selected");
-        skillsSummary.title = selectedValues.join(", ");
-    }
 }
 
-skillsPickerButton.addEventListener("click", function() {
-    const isOpen = skillsPicker.classList.toggle("open");
-    skillsPickerButton.setAttribute("aria-expanded", String(isOpen));
-});
-
-skillsPickerPanel.querySelectorAll('input[type="checkbox"]').forEach(function(checkbox) {
-    checkbox.addEventListener("change", function() {
-        const matchingOption = Array.from(skillsSelect.options)
-            .find(option => option.value === checkbox.value);
-
-        if (matchingOption) {
-            matchingOption.selected = checkbox.checked;
-        }
-
-        syncSkillsPicker();
-    });
-});
-
-/* Close dropdown when clicking outside */
-document.addEventListener("click", function(event) {
-    if (!skillsPicker.contains(event.target)) {
-        skillsPicker.classList.remove("open");
-        skillsPickerButton.setAttribute("aria-expanded", "false");
-    }
-});
-
-syncSkillsPicker();
+skillCategorySelect.addEventListener("change", syncSubcategories);
+syncSubcategories();
 
 /* Form validation */
 document.getElementById("profileForm").addEventListener("submit", function(event) {
@@ -767,11 +733,20 @@ document.getElementById("profileForm").addEventListener("submit", function(event
         return;
     }
 
-    const selectedSkills = Array.from(skillsSelect.selectedOptions);
-
-    if (selectedSkills.length === 0) {
+    if (!skillCategorySelect.value) {
         event.preventDefault();
-        alert("Please select at least one skill.");
+        alert("Please select one main Skill.");
+        return;
+    }
+
+    const selectedSubcategories = subcategoryOptions.filter(function(option) {
+        const checkbox = option.querySelector('input[type="checkbox"]');
+        return !option.hidden && checkbox && checkbox.checked;
+    });
+
+    if (selectedSubcategories.length === 0) {
+        event.preventDefault();
+        alert("Please select at least one Subcategory.");
         return;
     }
 });

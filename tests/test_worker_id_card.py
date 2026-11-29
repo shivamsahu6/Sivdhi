@@ -120,7 +120,8 @@ def test_worker_partner_and_customer_are_informed_that_worker_should_show_id_car
 
     assert "show it to every customer when you arrive" in worker_profile
     assert "Show your official Sivdhi Worker ID Card to the customer" in worker_job
-    assert "Worker ID Card Rule" in partner_home
+    assert "Worker ID Card Rule" not in partner_home
+    assert "Partner responsibility: remind the Worker" in partner_job
     assert "Customer can view the same card in My Bookings" in partner_job
     assert "ask the assigned Worker to show their official Sivdhi ID card" in customer_bookings
     assert "Show Your Sivdhi ID Card" in worker_route
