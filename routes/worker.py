@@ -634,9 +634,12 @@ def worker_home():
                 WHERE id = ?
                 LIMIT 1
             )
+            OR CAST(worker_id AS TEXT) = ?
         )
     """
-    booking_params = (worker_db_id, worker_db_id, worker_db_id)
+    # Booking rows have historically stored either the internal worker DB ID
+    # or the public Worker ID. Match both representations without double-counting.
+    booking_params = (worker_db_id, worker_db_id, worker_db_id, worker_id)
 
     try:
         try:
@@ -695,6 +698,7 @@ def worker_home():
                         WHERE id = ?
                         LIMIT 1
                     )
+                    OR CAST(b.worker_id AS TEXT) = ?
                 )
                 ORDER BY b.id DESC
                 LIMIT 5
