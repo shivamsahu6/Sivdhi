@@ -1273,6 +1273,66 @@ def _worker_is_active(worker, columns, allow_offline=False):
     return True
 
 
+def _resolve_booking_service_id(conn, service_id, category, booking_db_id=None):
+    """Resolve the Admin catalogue subcategory for legacy bookings when possible."""
+    try:
+        resolved = int(service_id) if service_id else 0
+    except (TypeError, ValueError):
+        resolved = 0
+    if resolved > 0:
+        return resolved
+    if not booking_db_id or not table_exists(conn, "bookings") or not table_exists(conn, "services"):
+        return None
+    booking_columns = set(table_columns(conn, "bookings"))
+    service_name_column = first_existing(
+        set(table_columns(conn, "services")), "name", "service_name", "title"
+    )
+    service_category_column = first_existing(
+        set(table_columns(conn, "services")), "category", "service_category", "type"
+    )
+    if not service_name_column or not service_category_column:
+        return None
+    selected_columns = [
+        column for column in ("service_id", "service")
+        if column in booking_columns
+    ]
+    if not selected_columns:
+        return None
+    row = conn.execute(
+        f"SELECT {', '.join(selected_columns)} FROM bookings WHERE id=? LIMIT 1",
+        (booking_db_id,),
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        saved_service_id = int(row["service_id"]) if "service_id" in row.keys() and row["service_id"] else 0
+    except (TypeError, ValueError):
+        saved_service_id = 0
+    if saved_service_id > 0:
+        return saved_service_id
+    service_name = str(row["service"] or "").strip() if "service" in row.keys() else ""
+    if not service_name:
+        return None
+    service_active_column = first_existing(
+        set(table_columns(conn, "services")), "active", "is_active", "status"
+    )
+    where = (
+        f"LOWER(TRIM(COALESCE(\"{service_name_column}\", '')))=LOWER(TRIM(?)) "
+        f"AND LOWER(TRIM(COALESCE(\"{service_category_column}\", '')))=LOWER(TRIM(?))"
+    )
+    params = [service_name, str(category or "")]
+    if service_active_column:
+        where += (
+            f" AND LOWER(COALESCE(CAST(\"{service_active_column}\" AS TEXT), '1')) "
+            "NOT IN ('0', 'false', 'inactive', 'disabled')"
+        )
+    match = conn.execute(
+        f"SELECT id FROM services WHERE {where} ORDER BY id DESC LIMIT 1",
+        params,
+    ).fetchone()
+    return int(match["id"]) if match else None
+
+
 def find_nearest_worker(
     conn, category, latitude, longitude, excluded_workers=None,
     exclude_booking_id=None, mode="normal", preferred_date=None,
@@ -1302,6 +1362,12 @@ def find_nearest_worker(
     if not lat_col or not lon_col:
         return None
 
+    service_id = _resolve_booking_service_id(
+        conn, service_id, category, exclude_booking_id
+    )
+    if normalise_booking_mode(mode) != "full-day" and not service_id:
+        return None
+
     excluded = {str(value) for value in (excluded_workers or set())}
     name_col = first_existing(columns, "fullname", "name")
     radius_col = first_existing(columns, "service_radius_km", "service_radius", "travel_range_km", "radius_km", "travel_radius")
@@ -1323,7 +1389,7 @@ def find_nearest_worker(
             continue
         if not _worker_matches_category(worker, columns, category):
             continue
-        if not _worker_matches_service(conn, worker_db_id, service_id):
+        if normalise_booking_mode(mode) != "full-day" and not _worker_matches_service(conn, worker_db_id, service_id):
             continue
         if not _worker_matches_mode(worker, columns, mode):
             continue
@@ -1391,15 +1457,21 @@ def count_eligible_workers(
     except Exception:
         return 0
 
-    count = 0
+    service_id = _resolve_booking_service_id(
+        conn, service_id, category, exclude_booking_id
+    )
     full_day = normalise_booking_mode(mode) == "full-day"
+    if not full_day and not service_id:
+        return 0
+
+    count = 0
     for worker in rows:
         worker_db_id = worker["id"]
         if not _worker_is_active(worker, columns, allow_offline=full_day):
             continue
         if not _worker_matches_category(worker, columns, category):
             continue
-        if not _worker_matches_service(conn, worker_db_id, service_id):
+        if not full_day and not _worker_matches_service(conn, worker_db_id, service_id):
             continue
         if not _worker_matches_mode(worker, columns, mode):
             continue
