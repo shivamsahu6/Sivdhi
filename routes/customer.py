@@ -2992,6 +2992,34 @@ def category(category_id):
             flash("No priced subcategories are listed in this category yet.", "warning")
             return redirect(url_for("customer.home", mode=mode))
 
+        review_counts = {}
+        if table_exists(db, "reviews") and table_exists(db, "bookings"):
+            review_rows = db.execute("""
+                SELECT b.service_id, COUNT(*) AS review_count,
+                       ROUND(AVG(r.rating), 1) AS average_rating
+                FROM reviews r
+                JOIN bookings b ON b.id=r.booking_id
+                WHERE LOWER(COALESCE(NULLIF(b.booking_status, ''), NULLIF(b.status, ''), 'pending'))
+                      IN ('completed', 'complete')
+                  AND r.rating BETWEEN 1 AND 5
+                  AND b.service_id IS NOT NULL
+                GROUP BY b.service_id
+            """).fetchall()
+            review_counts = {
+                int(row["service_id"]): {
+                    "count": int(row["review_count"] or 0),
+                    "average": float(row["average_rating"] or 0),
+                }
+                for row in review_rows
+            }
+        for item in subcategories:
+            item["review_count"] = review_counts.get(
+                int(item.get("id") or 0), {}
+            ).get("count", 0)
+            item["review_average"] = review_counts.get(
+                int(item.get("id") or 0), {}
+            ).get("average", 0)
+
         return render_template(
             "customer/subcategories.html",
             category=category_data,
@@ -5185,6 +5213,20 @@ def reviews():
     db = get_db()
     try:
         ensure_customer_schema(db)
+        service_id = safe_int(request.args.get("service_id"), 0)
+        selected_service = None
+        params = []
+        service_filter = ""
+        if service_id:
+            selected_service = db.execute(
+                "SELECT id, name FROM services WHERE id=? LIMIT 1",
+                (service_id,),
+            ).fetchone()
+            if not selected_service:
+                abort(404)
+            service_filter = " AND b.service_id=?"
+            params.append(service_id)
+
         rows = db.execute(
             """
             SELECT r.rating, COALESCE(r.review, '') AS review, r.created_at,
@@ -5195,8 +5237,10 @@ def reviews():
             WHERE LOWER(COALESCE(NULLIF(b.booking_status, ''), NULLIF(b.status, ''), 'pending'))
                   IN ('completed', 'complete')
               AND r.rating BETWEEN 1 AND 5
+            """ + service_filter + """
             ORDER BY datetime(r.created_at) DESC, r.id DESC
-            """
+            """,
+            params,
         ).fetchall()
         review_list = [dict(row) for row in rows]
         count = len(review_list)
@@ -5206,6 +5250,7 @@ def reviews():
             reviews=review_list,
             total_reviews=count,
             average_rating=average,
+            selected_service=selected_service,
         )
     finally:
         db.close()
