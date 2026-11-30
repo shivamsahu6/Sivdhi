@@ -229,3 +229,13 @@ def test_worker_subcategory_filter_script_does_not_read_removed_skills_field():
     assert 'skillCategorySelect.addEventListener("change", syncSubcategories)' in template
     assert "syncSubcategories();" in template
     assert '.subcategory-option[hidden] { display: none !important; }' in template
+    assert 'id="subcategoryPicker"' in template
+    assert 'id="subcategoryTrigger"' in template
+    assert 'id="subcategoryPanel"' in template
+    assert 'id="subcategorySummary"' in template
+    assert 'id="subcategoryEmpty"' in template
+    assert 'aria-expanded="false"' in template
+    assert 'subcategoryPicker.classList.contains("open")' in template
+    assert 'subcategoryEmpty.hidden = availableCount > 0' in template
+    assert 'Subcategories selected' in template
+    assert 'name="subcategories"' in template
