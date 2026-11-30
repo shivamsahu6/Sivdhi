@@ -3370,6 +3370,7 @@ def payment():
             candidate = find_nearest_worker(
                 db, category_name, latitude, longitude, mode=mode,
                 preferred_date=valid_date, preferred_time=valid_time,
+                service_id=safe_int(session.get("selected_service_id"), 0) or None,
             )
             if not candidate and not cashfree_verified_order_id and not cashfree_context_mismatch:
                 flash("Abhi is slot ke liye aapke area mein koi eligible worker available nahi hai. Payment nahi liya gaya.", "warning")
@@ -3407,6 +3408,7 @@ def payment():
                 candidate = find_nearest_worker(
                     db, category_name, latitude, longitude, mode=mode,
                     preferred_date=valid_date, preferred_time=valid_time,
+                    service_id=safe_int(session.get("selected_service_id"), 0) or None,
                 )
                 if not candidate:
                     return jsonify({"ok": False, "message": "This slot is no longer available. No payment was initiated."}), 409
@@ -3627,6 +3629,7 @@ def payment():
         candidate = find_nearest_worker(
             db, category_name, latitude, longitude, mode=mode,
             preferred_date=valid_date, preferred_time=valid_time,
+            service_id=safe_int(session.get("selected_service_id"), 0) or None,
         )
         if not candidate:
             if cashfree_payment_id and cashfree_order_id:
