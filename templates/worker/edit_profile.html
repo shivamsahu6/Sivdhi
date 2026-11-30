@@ -10,6 +10,87 @@
 
 <style>
  .subcategory-option[hidden] { display: none !important; }
+.subcategory-picker {
+    position: relative;
+    width: 100%;
+    margin: 6px 0 14px;
+}
+.subcategory-trigger {
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: #334155;
+    background: #fff;
+    border: 1px solid #dbe2ea;
+    border-radius: 12px;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+.subcategory-trigger:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+.subcategory-trigger:disabled {
+    background: #f8fafc;
+    color: #94a3b8;
+    cursor: not-allowed;
+}
+.subcategory-summary {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.subcategory-chevron {
+    flex-shrink: 0;
+    color: #64748b;
+}
+.subcategory-panel {
+    display: none;
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    right: 0;
+    z-index: 30;
+    max-height: 250px;
+    overflow-y: auto;
+    padding: 7px;
+    background: #fff;
+    border: 1px solid #dbe2ea;
+    border-radius: 12px;
+    box-shadow: 0 8px 22px rgba(15,23,42,.14);
+}
+.subcategory-picker.open .subcategory-panel {
+    display: block;
+}
+#subcategoryOptions {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+#subcategoryOptions .subcategory-option {
+    margin: 0;
+    border: 0 !important;
+    border-radius: 8px !important;
+    padding: 10px !important;
+}
+#subcategoryOptions .subcategory-option:hover {
+    background: #f1f5f9;
+}
+#subcategoryEmpty {
+    padding: 10px;
+    color: #64748b;
+    font-size: 13px;
+}
+#subcategoryEmpty[hidden] {
+    display: none !important;
+}
+
 * {
     margin: 0;
     padding: 0;
@@ -408,21 +489,29 @@ select.input {
     </select>
 
     <label style="display:block;margin:12px 0 8px;" id="subcategoryLabel">Subcategories</label>
-    <div id="subcategoryOptions"
-         style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin:0 0 14px;">
-        {% for item in skill_subcategories %}
-        <label class="skill-option subcategory-option"
-               data-category="{{ item['category'] }}"
-               {% if item['category']|lower != current_skill|lower %}hidden{% endif %}
-               style="display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid #dbe3ef;border-radius:10px;">
-            <input type="checkbox" name="subcategories" value="{{ item['id'] }}"
-                   {% if item['id'] in selected_subcategory_ids %}checked{% endif %}>
-            <span>{{ item['name'] }}</span>
-        </label>
-        {% endfor %}
-        {% if not skill_subcategories %}
-        <small style="color:#64748b;">No active Subcategories are available yet.</small>
-        {% endif %}
+    <div class="subcategory-picker" id="subcategoryPicker">
+        <button type="button" class="subcategory-trigger" id="subcategoryTrigger"
+                aria-expanded="false" aria-controls="subcategoryPanel">
+            <span class="subcategory-summary" id="subcategorySummary">Select Subcategories</span>
+            <span class="subcategory-chevron" aria-hidden="true">▾</span>
+        </button>
+        <div class="subcategory-panel" id="subcategoryPanel"
+             role="group" aria-labelledby="subcategoryLabel">
+            <div id="subcategoryOptions">
+                {% for item in skill_subcategories %}
+                <label class="skill-option subcategory-option"
+                       data-category="{{ item['category'] }}"
+                       {% if item['category']|lower != current_skill|lower %}hidden{% endif %}>
+                    <input type="checkbox" name="subcategories" value="{{ item['id'] }}"
+                           {% if item['id'] in selected_subcategory_ids %}checked{% endif %}>
+                    <span>{{ item['name'] }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <div id="subcategoryEmpty" hidden>
+                No active Subcategories are available for this Skill.
+            </div>
+        </div>
     </div>
     <small style="display:block;color:#64748b;margin:-5px 0 15px;">
         Choose one Skill, then select every Subcategory you are trained to handle.
@@ -694,23 +783,92 @@ function showLocation(latitude, longitude) {
     `;
 }
 
-/* A Worker selects one main Skill and multiple Subcategories. */
+/* A Worker selects one main Skill and multiple matching Subcategories. */
 const skillCategorySelect = document.getElementById("skill_category");
+const subcategoryPicker = document.getElementById("subcategoryPicker");
+const subcategoryTrigger = document.getElementById("subcategoryTrigger");
+const subcategorySummary = document.getElementById("subcategorySummary");
+const subcategoryEmpty = document.getElementById("subcategoryEmpty");
 const subcategoryOptions = Array.from(
     document.querySelectorAll(".subcategory-option")
 );
 
+function closeSubcategoryDropdown(returnFocus = false) {
+    subcategoryPicker.classList.remove("open");
+    subcategoryTrigger.setAttribute("aria-expanded", "false");
+    if (returnFocus) subcategoryTrigger.focus();
+}
+
+function updateSubcategorySummary() {
+    const selectedNames = subcategoryOptions
+        .filter(function(option) {
+            const checkbox = option.querySelector('input[type="checkbox"]');
+            return !option.hidden && checkbox && checkbox.checked;
+        })
+        .map(function(option) {
+            return option.querySelector("span").textContent.trim();
+        });
+
+    if (selectedNames.length === 0) {
+        subcategorySummary.textContent = "Select Subcategories";
+    } else if (selectedNames.length === 1) {
+        subcategorySummary.textContent = selectedNames[0];
+    } else {
+        subcategorySummary.textContent = selectedNames.length + " Subcategories selected";
+    }
+}
+
 function syncSubcategories() {
     const selectedCategory = (skillCategorySelect.value || "").trim().toLowerCase();
+    let availableCount = 0;
+
     subcategoryOptions.forEach(function(option) {
-        const belongsToSkill = (option.dataset.category || "").trim().toLowerCase() === selectedCategory;
+        const belongsToSkill =
+            selectedCategory !== "" &&
+            (option.dataset.category || "").trim().toLowerCase() === selectedCategory;
+
         option.hidden = !belongsToSkill;
-        if (!belongsToSkill) {
+
+        if (belongsToSkill) {
+            availableCount += 1;
+        } else {
             const checkbox = option.querySelector('input[type="checkbox"]');
             if (checkbox) checkbox.checked = false;
         }
     });
+
+    subcategoryEmpty.hidden = availableCount > 0;
+    subcategoryTrigger.disabled = availableCount === 0;
+
+    if (availableCount === 0) {
+        closeSubcategoryDropdown();
+    }
+
+    updateSubcategorySummary();
 }
+
+subcategoryTrigger.addEventListener("click", function() {
+    const willOpen = !subcategoryPicker.classList.contains("open");
+    subcategoryPicker.classList.toggle("open", willOpen);
+    subcategoryTrigger.setAttribute("aria-expanded", String(willOpen));
+});
+
+subcategoryOptions.forEach(function(option) {
+    const checkbox = option.querySelector('input[type="checkbox"]');
+    if (checkbox) checkbox.addEventListener("change", updateSubcategorySummary);
+});
+
+document.addEventListener("click", function(event) {
+    if (!subcategoryPicker.contains(event.target)) {
+        closeSubcategoryDropdown();
+    }
+});
+
+document.addEventListener("keydown", function(event) {
+    if (event.key === "Escape" && subcategoryPicker.classList.contains("open")) {
+        closeSubcategoryDropdown(true);
+    }
+});
 
 skillCategorySelect.addEventListener("change", syncSubcategories);
 syncSubcategories();
