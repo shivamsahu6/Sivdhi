@@ -237,5 +237,6 @@ def test_worker_subcategory_filter_script_does_not_read_removed_skills_field():
     assert 'aria-expanded="false"' in template
     assert 'subcategoryPicker.classList.contains("open")' in template
     assert 'subcategoryEmpty.hidden = availableCount > 0' in template
+    assert 'subcategoryTrigger.disabled = selectedCategory === ""' in template
     assert 'Subcategories selected' in template
     assert 'name="subcategories"' in template
