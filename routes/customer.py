@@ -3130,8 +3130,9 @@ def service_details():
             if not selected or not category_data:
                 flash("Choose a Full-Day subcategory first.", "warning")
                 return redirect(url_for("customer.home", mode="full-day"))
-        elif not selected:
-            return redirect(url_for("customer.home", mode="normal"))
+        else:
+            if not selected:
+                return redirect(url_for("customer.home", mode="normal"))
             amount = calculate_current_amount(db)
             if amount["total"] <= 0:
                 flash("Normal price is not configured for this subcategory.", "warning")
