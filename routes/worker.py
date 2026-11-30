@@ -2616,8 +2616,12 @@ def edit_profile():
             item = dict(service_row)
             partner_rate = float(item["partner_commission_percent"] or 0)
             platform_rate = float(item["platform_commission_percent"] or 0)
-            item["normal_worker_payout"] = _calculate_worker_subcategory_payout(
-                item["price"], partner_rate, platform_rate, partner_kind
+            normal_price = finance_money(item["price"])
+            item["normal_worker_payout"] = (
+                _calculate_worker_subcategory_payout(
+                    normal_price, partner_rate, platform_rate, partner_kind
+                )
+                if normal_price > 0 else None
             )
             full_day_price = finance_money(item["full_day_price"])
             item["full_day_worker_payout"] = (
