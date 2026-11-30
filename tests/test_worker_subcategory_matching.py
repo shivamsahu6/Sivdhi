@@ -1,3 +1,4 @@
+import ast
 import sqlite3
 from pathlib import Path
 
@@ -66,3 +67,31 @@ def test_worker_dashboard_counts_public_worker_id_booking_rows():
 
     assert "OR CAST(worker_id AS TEXT) = ?" in source
     assert "booking_params = (worker_db_id, worker_db_id, worker_db_id, worker_id)" in source
+
+
+def test_customer_payment_passes_selected_subcategory_to_all_worker_checks():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "routes/customer.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    payment = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "payment"
+    )
+    calls = [
+        node for node in ast.walk(payment)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "find_nearest_worker"
+    ]
+
+    assert len(calls) == 3
+    for call in calls:
+        service_id = next(
+            (keyword.value for keyword in call.keywords if keyword.arg == "service_id"),
+            None,
+        )
+        assert service_id is not None
+        expression = ast.unparse(service_id)
+        assert "safe_int" in expression
+        assert "selected_service_id" in expression
