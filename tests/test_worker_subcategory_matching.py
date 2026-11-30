@@ -219,3 +219,24 @@ def test_full_day_checkout_requires_the_customer_selected_subcategory():
 
     assert '"service_id": safe_int(session.get("selected_service_id"), 0) or None' in source
 
+def test_worker_subcategory_filter_script_does_not_read_removed_skills_field():
+    root = Path(__file__).resolve().parents[1]
+    template = (root / "templates/worker/edit_profile.html").read_text(encoding="utf-8")
+
+    # The old hidden multi-skill field no longer exists. Reading its dataset
+    # threw before syncSubcategories() could filter options for the selected Skill.
+    assert 'document.getElementById("skills").dataset.saved' not in template
+    assert 'skillCategorySelect.addEventListener("change", syncSubcategories)' in template
+    assert "syncSubcategories();" in template
+    assert '.subcategory-option[hidden] { display: none !important; }' in template
+    assert 'id="subcategoryPicker"' in template
+    assert 'id="subcategoryTrigger"' in template
+    assert 'id="subcategoryPanel"' in template
+    assert 'id="subcategorySummary"' in template
+    assert 'id="subcategoryEmpty"' in template
+    assert 'aria-expanded="false"' in template
+    assert 'subcategoryPicker.classList.contains("open")' in template
+    assert 'subcategoryEmpty.hidden = availableCount > 0' in template
+    assert 'subcategoryTrigger.disabled = selectedCategory === ""' in template
+    assert 'Subcategories selected' in template
+    assert 'name="subcategories"' in template
