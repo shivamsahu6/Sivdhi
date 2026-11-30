@@ -240,3 +240,30 @@ def test_worker_subcategory_filter_script_does_not_read_removed_skills_field():
     assert 'subcategoryTrigger.disabled = selectedCategory === ""' in template
     assert 'Subcategories selected' in template
     assert 'name="subcategories"' in template
+
+
+
+def test_worker_subcategory_payout_preview_matches_commission_settlement_rules():
+    from routes.worker import _calculate_worker_subcategory_payout
+
+    # External Partner: both Partner and Sivdhi commission are deducted.
+    assert _calculate_worker_subcategory_payout(500, 10, 10, "external") == 400.0
+    # Sivdhi Direct retains both shares as company income; worker share is unchanged.
+    assert _calculate_worker_subcategory_payout(500, 10, 10, "internal") == 400.0
+    # A worker with no Partner attribution does not lose a Partner commission.
+    assert _calculate_worker_subcategory_payout(500, 10, 10, "none") == 450.0
+    # Full precision is rounded consistently to the finance ledger's currency precision.
+    assert _calculate_worker_subcategory_payout(199.99, 10, 10, "external") == 159.99
+
+
+def test_worker_edit_profile_dropdown_displays_normal_and_full_day_worker_payouts():
+    root = Path(__file__).resolve().parents[1]
+    template = (root / "templates/worker/edit_profile.html").read_text(encoding="utf-8")
+    route = (root / "routes/worker.py").read_text(encoding="utf-8")
+
+    assert "normal_worker_payout" in route
+    assert "full_day_worker_payout" in route
+    assert "Worker gets ₹" in template
+    assert "Full-Day:" in template
+    assert "partner_commission_percent" in route
+    assert "platform_commission_percent" in route
