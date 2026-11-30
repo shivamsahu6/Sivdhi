@@ -37,6 +37,25 @@ from utils.sivdhi_finance import (
     ensure_finance_schema, is_demo_mode, add_finance_ledger_entry,
     settle_completed_booking, money as finance_money, booking_is_fully_paid,
 )
+
+
+def _calculate_worker_subcategory_payout(price, partner_rate, platform_rate, partner_kind):
+    """Preview the same rounded worker share used by commission settlement."""
+    total = finance_money(price)
+    partner_rate = max(0.0, min(100.0, float(partner_rate or 0)))
+    platform_rate = max(0.0, min(100.0, float(platform_rate or 0)))
+
+    if partner_kind == "none":
+        partner_rate = 0.0
+    elif partner_kind == "internal":
+        platform_rate = round(partner_rate + platform_rate, 2)
+        partner_rate = 0.0
+
+    partner_amount = finance_money(total * partner_rate / 100)
+    platform_amount = finance_money(total * platform_rate / 100)
+    return finance_money(max(0.0, total - partner_amount - platform_amount))
+
+
 from routes.decorators import worker_required
 from utils.assignment_monitor import ensure_assignment_monitor_schema, reassign_booking
 from routes.customer import (
@@ -2542,13 +2561,76 @@ def edit_profile():
               AND (COALESCE(normal_enabled, 1)=1 OR COALESCE(full_day_enabled, 0)=1)
             ORDER BY name COLLATE NOCASE ASC
         """).fetchall()
-        skill_subcategories = conn.execute("""
-            SELECT id, name, category
+        # Resolve this worker's Partner attribution without repairing or
+        # mutating partner_workers during a profile-page GET request.
+        worker_keys = (str(worker["worker_id"]), str(worker["id"]))
+        partner_mapping = conn.execute("""
+            SELECT partner_id
+            FROM partner_workers
+            WHERE CAST(worker_id AS TEXT) IN (?, ?)
+            ORDER BY id ASC LIMIT 1
+        """, worker_keys).fetchone()
+        worker_partner = None
+        if partner_mapping:
+            worker_partner = conn.execute("""
+                SELECT partner_id, COALESCE(is_internal, 0) AS is_internal
+                FROM partners
+                WHERE CAST(partner_id AS TEXT)=CAST(? AS TEXT)
+                  AND COALESCE(is_deleted,0)=0
+                  AND LOWER(COALESCE(status,'active')) <> 'suspended'
+                LIMIT 1
+            """, (str(partner_mapping["partner_id"]),)).fetchone()
+        else:
+            referral_code = str(worker["referred_by"] or "").strip()
+            if referral_code:
+                worker_partner = conn.execute("""
+                    SELECT partner_id, COALESCE(is_internal, 0) AS is_internal
+                    FROM partners
+                    WHERE UPPER(TRIM(COALESCE(referral_code,'')))=UPPER(?)
+                      AND COALESCE(is_deleted,0)=0
+                      AND LOWER(COALESCE(status,'active')) <> 'suspended'
+                    LIMIT 1
+                """, (referral_code,)).fetchone()
+
+        if worker_partner:
+            partner_kind = (
+                "internal"
+                if bool(worker_partner["is_internal"])
+                or str(worker_partner["partner_id"] or "").strip() == "SP00000"
+                else "external"
+            )
+        else:
+            partner_kind = "none"
+
+        service_rows = conn.execute("""
+            SELECT id, name, category, price, full_day_price,
+                   COALESCE(partner_commission_percent, 10) AS partner_commission_percent,
+                   COALESCE(platform_commission_percent, 10) AS platform_commission_percent
             FROM services
             WHERE COALESCE(active, 1)=1
               AND TRIM(COALESCE(category, '')) <> ''
             ORDER BY category COLLATE NOCASE, name COLLATE NOCASE
         """).fetchall()
+        skill_subcategories = []
+        for service_row in service_rows:
+            item = dict(service_row)
+            partner_rate = float(item["partner_commission_percent"] or 0)
+            platform_rate = float(item["platform_commission_percent"] or 0)
+            normal_price = finance_money(item["price"])
+            item["normal_worker_payout"] = (
+                _calculate_worker_subcategory_payout(
+                    normal_price, partner_rate, platform_rate, partner_kind
+                )
+                if normal_price > 0 else None
+            )
+            full_day_price = finance_money(item["full_day_price"])
+            item["full_day_worker_payout"] = (
+                _calculate_worker_subcategory_payout(
+                    full_day_price, partner_rate, platform_rate, partner_kind
+                )
+                if full_day_price > 0 else None
+            )
+            skill_subcategories.append(item)
         selected_subcategory_ids = {
             int(row["service_id"])
             for row in conn.execute(

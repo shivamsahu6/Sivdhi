@@ -82,6 +82,33 @@
 #subcategoryOptions .subcategory-option:hover {
     background: #f1f5f9;
 }
+.subcategory-payout-preview {
+    margin-left: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    color: #15803d;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+.subcategory-payout-preview small {
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 600;
+}
+@media (max-width: 420px) {
+    #subcategoryOptions .subcategory-option {
+        flex-wrap: wrap;
+    }
+    .subcategory-payout-preview {
+        margin-left: 26px;
+        align-items: flex-start;
+        width: calc(100% - 26px);
+    }
+}
 #subcategoryEmpty {
     padding: 10px;
     color: #64748b;
@@ -505,6 +532,17 @@ select.input {
                     <input type="checkbox" name="subcategories" value="{{ item['id'] }}"
                            {% if item['id'] in selected_subcategory_ids %}checked{% endif %}>
                     <span>{{ item['name'] }}</span>
+                    <span class="subcategory-payout-preview">
+                        {% if item['normal_worker_payout'] is not none %}
+                        <span>Worker gets ₹{{ "%.2f"|format(item['normal_worker_payout']|float) }} (Normal)</span>
+                        {% endif %}
+                        {% if item['full_day_worker_payout'] is not none %}
+                        <small>Full-Day: ₹{{ "%.2f"|format(item['full_day_worker_payout']|float) }}</small>
+                        {% endif %}
+                        {% if item['normal_worker_payout'] is none and item['full_day_worker_payout'] is none %}
+                        <small>Price not configured</small>
+                        {% endif %}
+                    </span>
                 </label>
                 {% endfor %}
             </div>
