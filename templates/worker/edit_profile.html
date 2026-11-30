@@ -533,9 +533,14 @@ select.input {
                            {% if item['id'] in selected_subcategory_ids %}checked{% endif %}>
                     <span>{{ item['name'] }}</span>
                     <span class="subcategory-payout-preview">
+                        {% if item['normal_worker_payout'] is not none %}
                         <span>Worker gets ₹{{ "%.2f"|format(item['normal_worker_payout']|float) }} (Normal)</span>
+                        {% endif %}
                         {% if item['full_day_worker_payout'] is not none %}
                         <small>Full-Day: ₹{{ "%.2f"|format(item['full_day_worker_payout']|float) }}</small>
+                        {% endif %}
+                        {% if item['normal_worker_payout'] is none and item['full_day_worker_payout'] is none %}
+                        <small>Price not configured</small>
                         {% endif %}
                     </span>
                 </label>
