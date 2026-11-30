@@ -838,7 +838,7 @@ function syncSubcategories() {
     });
 
     subcategoryEmpty.hidden = availableCount > 0;
-    subcategoryTrigger.disabled = availableCount === 0;
+    subcategoryTrigger.disabled = selectedCategory === "";
 
     if (availableCount === 0) {
         closeSubcategoryDropdown();
