@@ -95,3 +95,127 @@ def test_customer_payment_passes_selected_subcategory_to_all_worker_checks():
         expression = ast.unparse(service_id)
         assert "safe_int" in expression
         assert "selected_service_id" in expression
+
+def _full_day_matching_connection():
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("""
+        CREATE TABLE workers (
+            id INTEGER PRIMARY KEY,
+            worker_id TEXT,
+            fullname TEXT,
+            skills TEXT,
+            latitude REAL,
+            longitude REAL,
+            status TEXT,
+            is_deleted INTEGER,
+            is_available INTEGER,
+            is_online INTEGER,
+            work_type TEXT,
+            service_radius_km REAL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE worker_service_preferences (
+            worker_id INTEGER NOT NULL,
+            service_id INTEGER NOT NULL,
+            PRIMARY KEY(worker_id, service_id)
+        )
+    """)
+    conn.executemany("""
+        INSERT INTO workers (
+            id, worker_id, fullname, skills, latitude, longitude,
+            status, is_deleted, is_available, is_online, work_type,
+            service_radius_km
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, [
+        # An offline Full-Day worker with the exact selected subcategory.
+        (1, "SV10001", "Exact Match", "Cleaning", 28.0, 79.0,
+         "Active", 0, 1, 0, "full-day", 30),
+        # Same category, but the worker selected a different subcategory.
+        (2, "SV10002", "Wrong Subcategory", "Cleaning", 28.0, 79.0,
+         "Active", 0, 1, 1, "full-day", 30),
+        # Exact service preference, but the worker's main category differs.
+        (3, "SV10003", "Wrong Category", "Plumbing", 28.0, 79.0,
+         "Active", 0, 1, 1, "full-day", 30),
+    ])
+    conn.executemany("""
+        INSERT INTO worker_service_preferences(worker_id, service_id)
+        VALUES (?, ?)
+    """, [(1, 101), (2, 102), (3, 101)])
+    return conn
+
+
+def test_full_day_matching_requires_exact_selected_subcategory_and_preserves_mode_rules(monkeypatch):
+    import routes.customer as customer_routes
+
+    monkeypatch.setattr(
+        customer_routes,
+        "_worker_has_schedule_conflict",
+        lambda *args, **kwargs: False,
+    )
+    conn = _full_day_matching_connection()
+    try:
+        candidate = customer_routes.find_nearest_worker(
+            conn, "Cleaning", 28.0, 79.0,
+            mode="full-day", service_id=101,
+            preferred_date="2026-12-01", preferred_time="09:00",
+        )
+
+        assert candidate is not None
+        assert candidate["worker_db_id"] == 1
+        # Full-Day continues to allow offline workers and retain its 30 km cap.
+        assert candidate["service_radius_km"] == 30.0
+
+        assert customer_routes.count_eligible_workers(
+            conn, "Cleaning", 28.0, 79.0,
+            mode="full-day", service_id=101,
+            preferred_date="2026-12-01", preferred_time="09:00",
+        ) == 1
+    finally:
+        conn.close()
+
+
+def test_full_day_matching_fails_closed_without_a_subcategory_id(monkeypatch):
+    import routes.customer as customer_routes
+
+    monkeypatch.setattr(
+        customer_routes,
+        "_worker_has_schedule_conflict",
+        lambda *args, **kwargs: False,
+    )
+    conn = _full_day_matching_connection()
+    try:
+        assert customer_routes.find_nearest_worker(
+            conn, "Cleaning", 28.0, 79.0,
+            mode="full-day",
+        ) is None
+        assert customer_routes.count_eligible_workers(
+            conn, "Cleaning", 28.0, 79.0,
+            mode="full-day",
+        ) == 0
+        assert customer_routes._worker_matches_service(conn, 1, None) is False
+    finally:
+        conn.close()
+
+
+def test_full_day_checkout_requires_the_customer_selected_subcategory():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "routes/customer.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+
+    functions = {
+        node.name: node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    for function_name in ("service_details", "payment"):
+        literals = {
+            node.value
+            for node in ast.walk(functions[function_name])
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        }
+        assert "Choose a Full-Day subcategory first." in literals
+
+    assert '"service_id": safe_int(session.get("selected_service_id"), 0) or None' in source
+
