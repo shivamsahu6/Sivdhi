@@ -1158,7 +1158,7 @@ def _worker_matches_category(worker, columns, category_name):
 def _worker_matches_service(conn, worker_db_id, service_id):
     """Require an explicit worker preference for the booked subcategory."""
     if not service_id:
-        return True
+        return False
     if not table_exists(conn, "worker_service_preferences"):
         return False
     try:
@@ -1366,7 +1366,7 @@ def find_nearest_worker(
     service_id = _resolve_booking_service_id(
         conn, service_id, category, exclude_booking_id
     )
-    if normalise_booking_mode(mode) != "full-day" and not service_id:
+    if not service_id:
         return None
 
     excluded = {str(value) for value in (excluded_workers or set())}
@@ -1390,7 +1390,7 @@ def find_nearest_worker(
             continue
         if not _worker_matches_category(worker, columns, category):
             continue
-        if normalise_booking_mode(mode) != "full-day" and not _worker_matches_service(conn, worker_db_id, service_id):
+        if not _worker_matches_service(conn, worker_db_id, service_id):
             continue
         if not _worker_matches_mode(worker, columns, mode):
             continue
@@ -1462,7 +1462,7 @@ def count_eligible_workers(
         conn, service_id, category, exclude_booking_id
     )
     full_day = normalise_booking_mode(mode) == "full-day"
-    if not full_day and not service_id:
+    if not service_id:
         return 0
 
     count = 0
@@ -1472,7 +1472,7 @@ def count_eligible_workers(
             continue
         if not _worker_matches_category(worker, columns, category):
             continue
-        if not full_day and not _worker_matches_service(conn, worker_db_id, service_id):
+        if not _worker_matches_service(conn, worker_db_id, service_id):
             continue
         if not _worker_matches_mode(worker, columns, mode):
             continue
@@ -2964,8 +2964,8 @@ def service_areas(area_slug=None, category_slug=None):
 
 
 # =========================================================
-# CATEGORY -> SUBCATEGORY (NORMAL)
-# CATEGORY -> DETAILS (FULL-DAY)
+# CATEGORY -> SUBCATEGORY (NORMAL AND FULL-DAY)
+# SUBCATEGORY -> DETAILS -> PAYMENT
 # =========================================================
 
 @customer_bp.route("/category/<int:category_id>")
@@ -3127,12 +3127,11 @@ def service_details():
         if mode == "full-day":
             category_id = safe_int(session.get("selected_category_id"), 0)
             category_data = get_category(db, category_id) if category_id else None
-            if not selected and not category_data:
-                flash("Choose a Full-Day category first.", "warning")
+            if not selected or not category_data:
+                flash("Choose a Full-Day subcategory first.", "warning")
                 return redirect(url_for("customer.home", mode="full-day"))
-        else:
-            if not selected:
-                return redirect(url_for("customer.home", mode="normal"))
+        elif not selected:
+            return redirect(url_for("customer.home", mode="normal"))
             amount = calculate_current_amount(db)
             if amount["total"] <= 0:
                 flash("Normal price is not configured for this subcategory.", "warning")
@@ -3230,13 +3229,14 @@ def payment():
         ensure_finance_schema(db)
         mode = normalise_booking_mode(session.get("booking_mode") or "normal")
         selected = current_selected_service(db)
-        if mode == "normal":
-            if not selected:
-                flash("Choose a subcategory first.", "warning")
-                return redirect(url_for("customer.home", mode="normal"))
-        elif not session.get("selected_category"):
-            flash("Choose a Full-Day category first.", "warning")
-            return redirect(url_for("customer.home", mode="full-day"))
+        if not selected:
+            message = (
+                "Choose a Full-Day subcategory first."
+                if mode == "full-day"
+                else "Choose a subcategory first."
+            )
+            flash(message, "warning")
+            return redirect(url_for("customer.home", mode=mode))
 
         amount = calculate_current_amount(db)
         total = money(amount["total"])
