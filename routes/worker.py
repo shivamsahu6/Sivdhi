@@ -36,7 +36,7 @@ from utils.worker_identity import (
 from utils.sivdhi_finance import (
     ensure_finance_schema, is_demo_mode, add_finance_ledger_entry,
     settle_completed_booking, money as finance_money, booking_is_fully_paid,
-);
+)
 
 
 def _calculate_worker_subcategory_payout(price, partner_rate, platform_rate, partner_kind):
@@ -56,7 +56,6 @@ def _calculate_worker_subcategory_payout(price, partner_rate, platform_rate, par
     return finance_money(max(0.0, total - partner_amount - platform_amount))
 
 
-)
 from routes.decorators import worker_required
 from utils.assignment_monitor import ensure_assignment_monitor_schema, reassign_booking
 from routes.customer import (
