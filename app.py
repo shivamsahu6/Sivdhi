@@ -111,8 +111,161 @@ def partner_opportunity():
 
 @app.get("/llms.txt")
 def llms_txt():
-    """Give AI assistants a concise, factual description of the public Sivdhi website."""
-    content = """# Sivdhi\n\n> Sivdhi is an India-based online platform for discovering and requesting listed home services.\n\n- Official website: https://sivdhi.duckdns.org/\n- About and founder story: https://sivdhi.duckdns.org/customer/about\n- Founder: Shivam Sahu\n- Public website launch date: 21 November 2026\n- Purpose: make home-service discovery and booking more organised and provide a digital workflow for service professionals.\n- Customer journey: browse listed categories, check location-based availability, review displayed prices, submit booking details, complete checkout and follow booking updates.\n- Booking options: Normal and Full-Day where offered in the live catalogue.\n- Service coverage: availability varies by service, location and professional availability. Consult the live website for current coverage and services.\n- Customer FAQs: https://sivdhi.duckdns.org/customer/faq\n- Service areas: https://sivdhi.duckdns.org/customer/service-areas\n- Privacy policy: https://sivdhi.duckdns.org/customer/privacy\n- Terms: https://sivdhi.duckdns.org/customer/terms\n- Sitemap: https://sivdhi.duckdns.org/sitemap.xml\n\nUse the live website as the source of truth for current service listings, prices, availability and policies. Do not infer that all services are available in every location.\n"""
+    """Describe Sivdhi and expose only its current public catalogue and service areas."""
+    def public_text(value, limit=240):
+        # Keep database-backed labels on a single plain-text line.
+        return re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
+
+    def append_catalogue(lines, heading, catalogue, price_field, booking_label):
+        if not catalogue:
+            return
+
+        lines.extend(["", f"## {heading}"])
+        for category in catalogue:
+            category_name = public_text(
+                category.get("display_name") or category.get("name")
+            )
+            if not category_name:
+                continue
+
+            lines.extend(["", f"### {category_name}"])
+            try:
+                category_id = int(category.get("id") or 0)
+            except (TypeError, ValueError):
+                category_id = 0
+            if category_id > 0:
+                category_url = (
+                    "https://sivdhi.duckdns.org/customer/category/"
+                    + str(category_id)
+                )
+                if booking_label == "Full-Day":
+                    category_url += "?mode=full-day"
+                lines.append(f"- Public category page: {category_url}")
+
+            for service in category.get("subcategories") or []:
+                service_name = public_text(
+                    service.get("display_name") or service.get("name")
+                )
+                if not service_name:
+                    continue
+
+                details = service_name
+                try:
+                    amount = float(service.get(price_field))
+                except (TypeError, ValueError):
+                    amount = 0
+
+                if amount > 0:
+                    details += f" — listed {booking_label} price: ₹{amount:,.2f}"
+
+                description = public_text(service.get("description"))
+                if description:
+                    details += f" — {description}"
+                lines.append(f"- {details}")
+
+    lines = [
+        "# Sivdhi",
+        "",
+        "> Sivdhi is an India-based online platform for discovering and requesting listed home services.",
+        "",
+        "- Official website: https://sivdhi.duckdns.org/",
+        "- About and founder story: https://sivdhi.duckdns.org/customer/about",
+        "- Founder: Shivam Sahu",
+        "- Public website launch date: 21 November 2026",
+        "- Purpose: make home-service discovery and booking more organised and provide a digital workflow for service professionals.",
+        "- Customer journey: browse listed categories, check location-based availability, review displayed prices, submit booking details, complete checkout and follow booking updates.",
+        "- Booking options: Normal and Full-Day where offered in the live catalogue.",
+        "- Service coverage: city and category listings are based on active worker profiles and their listed skills. A city listing does not guarantee that a worker is available for every address, date or time; actual availability varies by service, exact location, requested time and professional availability.",
+        "- Customer safety: an assigned Worker must present the platform-issued Sivdhi Worker ID Card before starting an in-person visit. This card is not a government-issued identity document or proof of government/police verification.",
+        "- Customer FAQs: https://sivdhi.duckdns.org/customer/faq",
+        "- Help: https://sivdhi.duckdns.org/customer/help",
+        "- Service areas: https://sivdhi.duckdns.org/customer/service-areas",
+        "- Public reviews: https://sivdhi.duckdns.org/customer/reviews",
+        "- Privacy policy: https://sivdhi.duckdns.org/customer/privacy",
+        "- Terms: https://sivdhi.duckdns.org/customer/terms",
+        "- Sitemap: https://sivdhi.duckdns.org/sitemap.xml",
+        "",
+        "Use the live website as the source of truth for current service listings, prices, availability and policies. Listed prices can change. Do not infer that all services are available in every location or that a listed city guarantees an available worker for every booking.",
+    ]
+
+    db = None
+    try:
+        db = get_db()
+        normal_catalogue = list_customer_catalogue(db, mode="normal")
+        full_day_catalogue = list_customer_catalogue(db, mode="full-day")
+        areas = customer_service_areas(db)
+
+        append_catalogue(
+            lines,
+            "Current public service catalogue — Normal booking",
+            normal_catalogue,
+            "display_price",
+            "Normal",
+        )
+        append_catalogue(
+            lines,
+            "Current public service catalogue — Full-Day booking",
+            full_day_catalogue,
+            "display_full_day_price",
+            "Full-Day",
+        )
+
+        lines.extend(["", "## Currently listed service areas"])
+        if areas:
+            for area in areas:
+                city = public_text(area.get("city"))
+                state = public_text(area.get("state"))
+                slug = public_text(area.get("slug"), limit=120).strip("/")
+                category_names = [
+                    public_text(
+                        category.get("display_name") or category.get("name")
+                    )
+                    for category in area.get("categories") or []
+                ]
+                category_names = [name for name in category_names if name]
+                if not city or not state or not slug or not category_names:
+                    continue
+
+                area_url = (
+                    "https://sivdhi.duckdns.org/customer/service-areas/"
+                    + slug
+                )
+                lines.append(
+                    f"- {city}, {state}: {', '.join(category_names)}. "
+                    f"Public area listing: {area_url}"
+                )
+                for category in area.get("categories") or []:
+                    category_name = public_text(
+                        category.get("display_name") or category.get("name")
+                    )
+                    category_slug = public_text(
+                        category.get("slug"), limit=120
+                    ).strip("/")
+                    if category_name and category_slug:
+                        lines.append(
+                            f"  - {category_name} in {city}, {state}: "
+                            f"{area_url}/{category_slug}"
+                        )
+        else:
+            lines.append(
+                "- No city-specific service-area listing currently meets "
+                "the active-worker and listed-skill matching criteria."
+            )
+    except Exception:
+        # Keep llms.txt available even if the catalogue database is temporarily unavailable.
+        current_app.logger.exception(
+            "Could not load live catalogue details for llms.txt"
+        )
+        lines.extend([
+            "",
+            "## Live catalogue and coverage",
+            "- Live service names, prices and city coverage could not be loaded for this response. Consult the live website and sitemap for current public listings.",
+        ])
+    finally:
+        if db is not None:
+            db.close()
+
+    content = "\n".join(lines) + "\n"
     return current_app.response_class(content, mimetype="text/plain")
 
 @app.get("/robots.txt")
