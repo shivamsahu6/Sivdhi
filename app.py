@@ -129,6 +129,19 @@ def llms_txt():
                 continue
 
             lines.extend(["", f"### {category_name}"])
+            try:
+                category_id = int(category.get("id") or 0)
+            except (TypeError, ValueError):
+                category_id = 0
+            if category_id > 0:
+                category_url = (
+                    "https://sivdhi.duckdns.org/customer/category/"
+                    + str(category_id)
+                )
+                if booking_label == "Full-Day":
+                    category_url += "?mode=full-day"
+                lines.append(f"- Public category page: {category_url}")
+
             for service in category.get("subcategories") or []:
                 service_name = public_text(
                     service.get("display_name") or service.get("name")
