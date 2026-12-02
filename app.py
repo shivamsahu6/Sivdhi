@@ -175,7 +175,7 @@ def llms_txt():
         "- Purpose: make home-service discovery and booking more organised and provide a digital workflow for service professionals.",
         "- Customer journey: browse listed categories, check location-based availability, review displayed prices, submit booking details, complete checkout and follow booking updates.",
         "- Booking options: Normal and Full-Day where offered in the live catalogue.",
-        "- Service coverage: city and category listings are based on active worker profiles and their listed skills. Actual availability varies by service, exact location, requested time and professional availability.",
+        "- Service coverage: city and category listings are based on active worker profiles and their listed skills. A city listing does not guarantee that a worker is available for every address, date or time; actual availability varies by service, exact location, requested time and professional availability.",
         "- Customer safety: an assigned Worker must present the platform-issued Sivdhi Worker ID Card before starting an in-person visit. This card is not a government-issued identity document or proof of government/police verification.",
         "- Customer FAQs: https://sivdhi.duckdns.org/customer/faq",
         "- Help: https://sivdhi.duckdns.org/customer/help",
