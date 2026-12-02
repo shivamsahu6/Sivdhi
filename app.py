@@ -234,6 +234,18 @@ def llms_txt():
                     f"- {city}, {state}: {', '.join(category_names)}. "
                     f"Public area listing: {area_url}"
                 )
+                for category in area.get("categories") or []:
+                    category_name = public_text(
+                        category.get("display_name") or category.get("name")
+                    )
+                    category_slug = public_text(
+                        category.get("slug"), limit=120
+                    ).strip("/")
+                    if category_name and category_slug:
+                        lines.append(
+                            f"  - {category_name} in {city}, {state}: "
+                            f"{area_url}/{category_slug}"
+                        )
         else:
             lines.append(
                 "- No city-specific service-area listing currently meets "
