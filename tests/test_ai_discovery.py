@@ -1,4 +1,3 @@
-
 def test_llms_txt_includes_live_catalogue_and_database_backed_service_areas(monkeypatch):
     import app as app_module
 
@@ -14,6 +13,7 @@ def test_llms_txt_includes_live_catalogue_and_database_backed_service_areas(monk
         assert db is fake_db
         if mode == "normal":
             return [{
+                "id": 1,
                 "display_name": "Cleaning",
                 "subcategories": [{
                     "display_name": "Full Room Dusting",
@@ -23,6 +23,7 @@ def test_llms_txt_includes_live_catalogue_and_database_backed_service_areas(monk
             }]
         if mode == "full-day":
             return [{
+                "id": 2,
                 "display_name": "Electrical",
                 "subcategories": [{
                     "display_name": "Double Battery Inverter Installation",
@@ -36,8 +37,8 @@ def test_llms_txt_includes_live_catalogue_and_database_backed_service_areas(monk
         "city": "Bareilly",
         "state": "Uttar Pradesh",
         "categories": [
-            {"display_name": "Cleaning"},
-            {"display_name": "Electrical"},
+            {"display_name": "Cleaning", "slug": "cleaning-1"},
+            {"display_name": "Electrical", "slug": "electrical-2"},
         ],
     }]
 
@@ -53,10 +54,13 @@ def test_llms_txt_includes_live_catalogue_and_database_backed_service_areas(monk
     assert response.mimetype == "text/plain"
     assert "Full Room Dusting" in body
     assert "₹149.00" in body
+    assert "https://sivdhi.duckdns.org/customer/category/1" in body
     assert "Double Battery Inverter Installation" in body
     assert "₹500.00" in body
+    assert "https://sivdhi.duckdns.org/customer/category/2?mode=full-day" in body
     assert "Bareilly, Uttar Pradesh" in body
     assert "bareilly-uttar-pradesh" in body
+    assert "https://sivdhi.duckdns.org/customer/service-areas/bareilly-uttar-pradesh/cleaning-1" in body
     assert "does not guarantee" in body
     assert fake_db.closed is True
 
