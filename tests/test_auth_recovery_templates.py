@@ -48,7 +48,7 @@ def test_public_entrypoint_and_sitemap_advertise_customer_worker_and_partner_pag
     assert root_response.headers.get("Location") is None
     root_page = root_response.get_data(as_text=True)
     assert "<title>Sivdhi | Home Services &amp; Online Booking</title>" in root_page
-    assert '<link rel="canonical" href="https://sivdhi.duckdns.org/">' in root_page
+    assert '<link rel="canonical" href="https://sivdhi.in/">' in root_page
     assert '<meta property="og:site_name" content="Sivdhi">' in root_page
     assert '"@type": "WebSite"' in root_page
     assert '"name": "Sivdhi"' in root_page
@@ -65,14 +65,14 @@ def test_public_entrypoint_and_sitemap_advertise_customer_worker_and_partner_pag
         for node in document.findall(".//sm:loc", namespace)
     }
     expected_public_pages = {
-        "https://sivdhi.duckdns.org/",
-        "https://sivdhi.duckdns.org/partner-opportunity",
-        "https://sivdhi.duckdns.org/customer/reviews",
-        "https://sivdhi.duckdns.org/customer/about",
-        "https://sivdhi.duckdns.org/customer/faq",
-        "https://sivdhi.duckdns.org/customer/help",
-        "https://sivdhi.duckdns.org/worker/about",
-        "https://sivdhi.duckdns.org/partner/about",
+        "https://sivdhi.in/",
+        "https://sivdhi.in/partner-opportunity",
+        "https://sivdhi.in/customer/reviews",
+        "https://sivdhi.in/customer/about",
+        "https://sivdhi.in/customer/faq",
+        "https://sivdhi.in/customer/help",
+        "https://sivdhi.in/worker/about",
+        "https://sivdhi.in/partner/about",
     }
     assert expected_public_pages <= locations
     assert not any("/signup" in location or "/login" in location for location in locations)
@@ -202,7 +202,7 @@ def test_partner_opportunity_page_is_public_indexable_and_explains_commission_te
     assert response.headers.get("X-Robots-Tag") is None
     page = response.get_data(as_text=True)
     assert '<meta name="robots" content="index, follow, max-image-preview:large">' in page
-    assert '<link rel="canonical" href="https://sivdhi.duckdns.org/partner-opportunity">' in page
+    assert '<link rel="canonical" href="https://sivdhi.in/partner-opportunity">' in page
     assert "Become a Sivdhi Partner" in page
     assert "mobile phone or laptop" in page
     assert "commission-based" in page
@@ -296,7 +296,7 @@ def test_customer_homepage_has_focused_search_metadata():
             'name="description" content="Find local home services with Sivdhi. Browse listed categories, '
             'compare displayed prices and check availability for your location before requesting a booking."'
         ) in page
-        assert '<link rel="canonical" href="https://sivdhi.duckdns.org/">' in page
+        assert '<link rel="canonical" href="https://sivdhi.in/">' in page
         assert '<meta property="og:site_name" content="Sivdhi">' in page
         assert "Sivdhi Sivdhi" not in page
 
@@ -307,12 +307,12 @@ def test_public_customer_and_role_information_pages_are_indexable_with_metadata(
 
     client = app.test_client()
     for path, canonical in (
-        ("/customer/reviews", "https://sivdhi.duckdns.org/customer/reviews"),
-        ("/customer/about", "https://sivdhi.duckdns.org/customer/about"),
-        ("/customer/faq", "https://sivdhi.duckdns.org/customer/faq"),
-        ("/customer/help", "https://sivdhi.duckdns.org/customer/help"),
-        ("/worker/about", "https://sivdhi.duckdns.org/worker/about"),
-        ("/partner/about", "https://sivdhi.duckdns.org/partner/about"),
+        ("/customer/reviews", "https://sivdhi.in/customer/reviews"),
+        ("/customer/about", "https://sivdhi.in/customer/about"),
+        ("/customer/faq", "https://sivdhi.in/customer/faq"),
+        ("/customer/help", "https://sivdhi.in/customer/help"),
+        ("/worker/about", "https://sivdhi.in/worker/about"),
+        ("/partner/about", "https://sivdhi.in/partner/about"),
     ):
         response = client.get(path)
         assert response.status_code == 200

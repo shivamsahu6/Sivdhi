@@ -11,7 +11,7 @@ It does not change Flask routes, booking/assignment logic, the production databa
 
 ### Release signing
 
-- Debug builds remain available for internal testing. Their application IDs retain the `.debug` suffix.
+- Debug builds remain available for internal testing. They use the same production application IDs listed above; the Debug build adds `-debug` to the version name, not to the package ID.
 - Release builds use the stable production package IDs above.
 - Release signing reads the PKCS12 keystore and passwords only from environment variables supplied by GitHub Actions Secrets.
 - No keystore, password, or private signing data is committed to this repository.
@@ -65,7 +65,7 @@ Do not add the password or keystore file to any tracked file. GitHub masks confi
    - `Sivdhi-Android-APKs-release`.
 5. Extract the ZIP. It contains `Sivdhi-Customer.apk`, `Sivdhi-Worker-Partner.apk`, `SHA256SUMS.txt`, and `BUILD_TYPE.txt`.
 
-The release APKs use package IDs `com.sivdhi.customer` and `com.sivdhi.workpartner`. Debug APKs use `.debug` suffixes and can be installed alongside the release APKs. A release update must use the same release key and a higher `versionCode` than the previous release; increment `versionCode` in `android-apk/app/build.gradle` for each future public update.
+The release APKs use package IDs `com.sivdhi.customer` and `com.sivdhi.workpartner`. Debug APKs use those same package IDs, so Debug and Release builds cannot be installed side by side. GitHub Actions Debug builds use a CI debug signing key; the first Release APK signed with the permanent private key cannot update an older Debug-signed install. Uninstall that older Debug build before the first Release installation and sign in again afterward; account and booking records remain on the server. A release update must use the same release key and a higher `versionCode` than the previous release; increment `versionCode` in `android-apk/app/build.gradle` for each future public update.
 
 ## E. Offline behavior test
 

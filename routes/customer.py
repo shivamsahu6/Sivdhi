@@ -3494,7 +3494,7 @@ def payment():
                     raise
 
                 return_url = (
-                    os.getenv("SIVDHI_PUBLIC_BASE_URL", "https://sivdhi.duckdns.org").rstrip("/")
+                    os.getenv("SIVDHI_PUBLIC_BASE_URL", "https://sivdhi.in").rstrip("/")
                     + url_for("customer.cashfree_return") + "?order_id={order_id}"
                 )
                 try:
@@ -4486,7 +4486,7 @@ def pay_booking_balance(booking_ref):
             db.commit()
 
             return_url = (
-                os.getenv("SIVDHI_PUBLIC_BASE_URL", "https://sivdhi.duckdns.org").rstrip("/")
+                os.getenv("SIVDHI_PUBLIC_BASE_URL", "https://sivdhi.in").rstrip("/")
                 + url_for("customer.cashfree_return") + "?order_id={order_id}"
             )
             try:

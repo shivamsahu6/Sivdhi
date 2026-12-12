@@ -986,7 +986,7 @@ def build_partner_worker_referral_link(referral_code):
     if not code:
         return ""
     query = urlencode({"role": "worker", "referral_code": code})
-    return "https://sivdhi.duckdns.org/signup?" + query
+    return "https://sivdhi.in/signup?" + query
 
 
 # ======================================

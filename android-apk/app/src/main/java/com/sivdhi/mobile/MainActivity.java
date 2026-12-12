@@ -54,7 +54,7 @@ import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-    private static final String TRUSTED_HOST = "sivdhi.duckdns.org";
+    private static final String TRUSTED_HOST = "sivdhi.in";
     private static final int FILE_CHOOSER_REQUEST = 4101;
     private static final int GEO_PERMISSION_REQUEST = 4102;
     private static final int MEDIA_PERMISSION_REQUEST = 4103;
@@ -127,7 +127,7 @@ public class MainActivity extends Activity {
             startUrl = null;
         }
         if (startUrl == null || !isTrustedUrl(startUrl)) {
-            startUrl = "https://sivdhi.duckdns.org/login";
+            startUrl = "https://sivdhi.in/login";
         }
         if (getPackageName().startsWith("com.sivdhi.customer")) {
             themeColor = Color.rgb(124, 58, 237);
