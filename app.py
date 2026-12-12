@@ -135,7 +135,7 @@ def llms_txt():
                 category_id = 0
             if category_id > 0:
                 category_url = (
-                    "https://sivdhi.duckdns.org/customer/category/"
+                    "https://sivdhi.in/customer/category/"
                     + str(category_id)
                 )
                 if booking_label == "Full-Day":
@@ -168,8 +168,8 @@ def llms_txt():
         "",
         "> Sivdhi is an India-based online platform for discovering and requesting listed home services.",
         "",
-        "- Official website: https://sivdhi.duckdns.org/",
-        "- About and founder story: https://sivdhi.duckdns.org/customer/about",
+        "- Official website: https://sivdhi.in/",
+        "- About and founder story: https://sivdhi.in/customer/about",
         "- Founder: Shivam Sahu",
         "- Public website launch date: 21 November 2026",
         "- Purpose: make home-service discovery and booking more organised and provide a digital workflow for service professionals.",
@@ -177,13 +177,13 @@ def llms_txt():
         "- Booking options: Normal and Full-Day where offered in the live catalogue.",
         "- Service coverage: city and category listings are based on active worker profiles and their listed skills. A city listing does not guarantee that a worker is available for every address, date or time; actual availability varies by service, exact location, requested time and professional availability.",
         "- Customer safety: an assigned Worker must present the platform-issued Sivdhi Worker ID Card before starting an in-person visit. This card is not a government-issued identity document or proof of government/police verification.",
-        "- Customer FAQs: https://sivdhi.duckdns.org/customer/faq",
-        "- Help: https://sivdhi.duckdns.org/customer/help",
-        "- Service areas: https://sivdhi.duckdns.org/customer/service-areas",
-        "- Public reviews: https://sivdhi.duckdns.org/customer/reviews",
-        "- Privacy policy: https://sivdhi.duckdns.org/customer/privacy",
-        "- Terms: https://sivdhi.duckdns.org/customer/terms",
-        "- Sitemap: https://sivdhi.duckdns.org/sitemap.xml",
+        "- Customer FAQs: https://sivdhi.in/customer/faq",
+        "- Help: https://sivdhi.in/customer/help",
+        "- Service areas: https://sivdhi.in/customer/service-areas",
+        "- Public reviews: https://sivdhi.in/customer/reviews",
+        "- Privacy policy: https://sivdhi.in/customer/privacy",
+        "- Terms: https://sivdhi.in/customer/terms",
+        "- Sitemap: https://sivdhi.in/sitemap.xml",
         "",
         "Use the live website as the source of truth for current service listings, prices, availability and policies. Listed prices can change. Do not infer that all services are available in every location or that a listed city guarantees an available worker for every booking.",
     ]
@@ -227,7 +227,7 @@ def llms_txt():
                     continue
 
                 area_url = (
-                    "https://sivdhi.duckdns.org/customer/service-areas/"
+                    "https://sivdhi.in/customer/service-areas/"
                     + slug
                 )
                 lines.append(
@@ -275,7 +275,7 @@ def robots_txt():
         "User-agent: *\n"
         "Allow: /\n"
         "Disallow: /admin\n"
-        "Sitemap: https://sivdhi.duckdns.org/sitemap.xml\n"
+        "Sitemap: https://sivdhi.in/sitemap.xml\n"
     )
     return current_app.response_class(content, mimetype="text/plain")
 
@@ -286,14 +286,14 @@ def sitemap_xml():
     from xml.sax.saxutils import escape
 
     public_urls = [
-        "https://sivdhi.duckdns.org/",
-        "https://sivdhi.duckdns.org/partner-opportunity",
-        "https://sivdhi.duckdns.org/customer/reviews",
-        "https://sivdhi.duckdns.org/customer/about",
-        "https://sivdhi.duckdns.org/customer/faq",
-        "https://sivdhi.duckdns.org/customer/help",
-        "https://sivdhi.duckdns.org/worker/about",
-        "https://sivdhi.duckdns.org/partner/about",
+        "https://sivdhi.in/",
+        "https://sivdhi.in/partner-opportunity",
+        "https://sivdhi.in/customer/reviews",
+        "https://sivdhi.in/customer/about",
+        "https://sivdhi.in/customer/faq",
+        "https://sivdhi.in/customer/help",
+        "https://sivdhi.in/worker/about",
+        "https://sivdhi.in/partner/about",
     ]
 
     db = get_db()
@@ -301,7 +301,7 @@ def sitemap_xml():
         # Category URLs are public catalogue pages with real, priced services.
         categories = list_customer_catalogue(db, mode="normal")
         public_urls.extend(
-            f"https://sivdhi.duckdns.org/customer/category/{int(item['id'])}"
+            f"https://sivdhi.in/customer/category/{int(item['id'])}"
             for item in categories
             if item.get("id")
         )
@@ -311,16 +311,16 @@ def sitemap_xml():
         areas = customer_service_areas(db)
         if areas:
             public_urls.append(
-                "https://sivdhi.duckdns.org/customer/service-areas"
+                "https://sivdhi.in/customer/service-areas"
             )
             public_urls.extend(
-                "https://sivdhi.duckdns.org/customer/service-areas/"
+                "https://sivdhi.in/customer/service-areas/"
                 + item["slug"]
                 for item in areas
             )
             for area in areas:
                 public_urls.extend(
-                    "https://sivdhi.duckdns.org/customer/service-areas/"
+                    "https://sivdhi.in/customer/service-areas/"
                     + area["slug"] + "/" + category["slug"]
                     for category in area["categories"]
                 )
