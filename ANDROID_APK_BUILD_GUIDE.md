@@ -4,8 +4,8 @@ This project creates two separate Android APKs that open the existing live Sivdh
 
 ## Apps
 
-- Debug APK package `com.sivdhi.customer` — Sivdhi Customer, starts at `https://sivdhi.in/customer/login`
-- Debug APK package `com.sivdhi.workpartner` — Sivdhi Worker & Partner, starts at `https://sivdhi.in/login`
+- Debug APK package `com.sivdhi.customer` — Sivdhi Customer, starts at `https://sivdhi.in/`
+- Debug APK package `com.sivdhi.workpartner` — Sivdhi Worker & Partner, starts at `https://sivdhi.in/worker-partner/login`
 
 Both apps use the same live Sivdhi backend and production database over HTTPS; the APK project does not bundle or copy the server database. The Worker + Partner APK is one app; users get the appropriate dashboard after signing in. Admin is not a separate app.
 
