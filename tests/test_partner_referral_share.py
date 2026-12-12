@@ -8,7 +8,7 @@ def test_partner_referral_link_targets_worker_signup_with_exact_partner_code():
     parsed = urlsplit(link)
 
     assert parsed.scheme == "https"
-    assert parsed.netloc == "sivdhi.duckdns.org"
+    assert parsed.netloc == "sivdhi.in"
     assert parsed.path == "/signup"
     assert parse_qs(parsed.query) == {
         "role": ["worker"],
