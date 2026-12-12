@@ -432,7 +432,7 @@ def test_cashfree_production_rejects_http_return_url(monkeypatch):
             "sivdhi_4_http_return",
             50,
             {"id": 4, "fullname": "Test Customer", "mobile": "9876543210"},
-            "http://sivdhi.duckdns.org/customer/cashfree/return",
+            "http://sivdhi.in/customer/cashfree/return",
         )
 
 
