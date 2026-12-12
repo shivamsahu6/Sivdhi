@@ -24,7 +24,7 @@ def test_env_example_does_not_route_cashfree_webhooks_to_production():
         Path(__file__).resolve().parents[1] / ".env.example"
     ).read_text(encoding="utf-8")
     assert "SIVDHI_CASHFREE_WEBHOOK_URL=" in env_example
-    assert "SIVDHI_CASHFREE_WEBHOOK_URL=https://sivdhi.duckdns.org" not in env_example
+    assert "SIVDHI_CASHFREE_WEBHOOK_URL=https://sivdhi.in" not in env_example
 
 
 def test_cashfree_create_order_uses_sandbox_and_server_credentials(monkeypatch):
@@ -32,6 +32,7 @@ def test_cashfree_create_order_uses_sandbox_and_server_credentials(monkeypatch):
     monkeypatch.setenv("CASHFREE_ENV", "sandbox")
     monkeypatch.setenv("CASHFREE_APP_ID", "sandbox-app")
     monkeypatch.setenv("CASHFREE_SECRET_KEY", "sandbox-secret")
+    monkeypatch.delenv("SIVDHI_CASHFREE_WEBHOOK_URL", raising=False)
     captured = {}
 
     class Response:
@@ -54,7 +55,7 @@ def test_cashfree_create_order_uses_sandbox_and_server_credentials(monkeypatch):
         50,
         {"id": 4, "fullname": "Test Customer", "mobile": "9876543210",
          "email": "test@example.com"},
-        "https://sivdhi.duckdns.org/customer/cashfree/return",
+        "https://sivdhi.in/customer/cashfree/return",
     )
 
     assert result["payment_session_id"] == "session_test_only"
@@ -65,7 +66,7 @@ def test_cashfree_create_order_uses_sandbox_and_server_credentials(monkeypatch):
     assert captured["headers"]["x-client-id"] == "sandbox-app"
     assert captured["headers"]["x-client-secret"] == "sandbox-secret"
     assert captured["headers"]["x-api-version"] == "2025-01-01"
-    assert captured["payload"]["order_meta"]["notify_url"] == "https://sivdhi.duckdns.org/customer/cashfree/webhook"
+    assert captured["payload"]["order_meta"]["notify_url"] == "https://sivdhi.in/customer/cashfree/webhook"
     import uuid
     assert str(uuid.UUID(captured["headers"]["x-idempotency-key"])) == captured["headers"]["x-idempotency-key"]
 
@@ -160,7 +161,7 @@ def test_cashfree_create_order_rejects_unexpected_returned_order_id(monkeypatch)
             "sivdhi_4_abcd1234",
             50,
             {"id": 4, "fullname": "Test Customer", "mobile": "9876543210"},
-            "https://sivdhi.duckdns.org/customer/cashfree/return",
+            "https://sivdhi.in/customer/cashfree/return",
         )
 
 
@@ -301,7 +302,7 @@ def test_cashfree_create_order_accepts_a_distinct_balance_order_note(monkeypatch
         "sivdhi_4_balance1234",
         50,
         {"id": 4, "fullname": "Test Customer", "mobile": "9876543210"},
-        "https://sivdhi.duckdns.org/customer/cashfree/return",
+        "https://sivdhi.in/customer/cashfree/return",
         order_note="Sivdhi remaining balance",
     )
 
@@ -413,7 +414,7 @@ def test_cashfree_minimum_payment_amount_is_one_rupee(monkeypatch):
             "sivdhi_4_tinyamount",
             0.50,
             {"id": 4, "fullname": "Test Customer", "mobile": "9876543210"},
-            "https://sivdhi.duckdns.org/customer/cashfree/return",
+            "https://sivdhi.in/customer/cashfree/return",
         )
 
 
@@ -452,6 +453,6 @@ def test_cashfree_order_connection_failure_is_retryable(monkeypatch):
             "sivdhi_4_retryorder",
             50,
             {"id": 4, "fullname": "Test Customer", "mobile": "9876543210"},
-            "https://sivdhi.duckdns.org/customer/cashfree/return",
+            "https://sivdhi.in/customer/cashfree/return",
         )
     assert error.value.retryable is True
