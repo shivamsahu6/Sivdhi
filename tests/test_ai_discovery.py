@@ -54,13 +54,13 @@ def test_llms_txt_includes_live_catalogue_and_database_backed_service_areas(monk
     assert response.mimetype == "text/plain"
     assert "Full Room Dusting" in body
     assert "₹149.00" in body
-    assert "https://sivdhi.duckdns.org/customer/category/1" in body
+    assert "https://sivdhi.in/customer/category/1" in body
     assert "Double Battery Inverter Installation" in body
     assert "₹500.00" in body
-    assert "https://sivdhi.duckdns.org/customer/category/2?mode=full-day" in body
+    assert "https://sivdhi.in/customer/category/2?mode=full-day" in body
     assert "Bareilly, Uttar Pradesh" in body
     assert "bareilly-uttar-pradesh" in body
-    assert "https://sivdhi.duckdns.org/customer/service-areas/bareilly-uttar-pradesh/cleaning-1" in body
+    assert "https://sivdhi.in/customer/service-areas/bareilly-uttar-pradesh/cleaning-1" in body
     assert "does not guarantee" in body
     assert fake_db.closed is True
 
